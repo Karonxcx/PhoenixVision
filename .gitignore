@@ -1,0 +1,23 @@
+# Binaires compilés et sorties d'installation
+bin/
+obj/
+Output/
+dist/
+*.exe
+*.dll
+*.pdb
+
+# Moteurs tiers hors ligne (Ghostscript & ImageMagick)
+engines/
+
+# Archives sources volumineuses tierces
+licenses/*.tar.xz
+licenses/*.zip
+
+# Fichiers temporaires et IDE
+.vs/
+*.user
+*.suo
+*.log
+Thumbs.db
+.DS_Store
