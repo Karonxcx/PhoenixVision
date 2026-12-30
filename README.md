@@ -1,4 +1,4 @@
-# Phoenix Vision v7.1
+# Phoenix Vision v7.2
 
 **Phoenix Vision** est une visionneuse rapide pour Windows (touche **Espace** dans l'Explorateur), accompagnée d'un gestionnaire de vignettes de l'Explorateur Windows, d'un moteur **OCR natif Windows (Arabe / Multilingue — Live Text)** et de la **traduction intégrée** sur images et documents PDF.
 
@@ -13,6 +13,7 @@ Développé par **AMRANI Hani**.
   - Documents **PDF** et documents **Office**.
   - Archives **ZIP / TAR** (jusqu'à 5 000 entrées) et fichiers texte (premiers 64 Ko).
   - Fiche détaillée (format, taille, dates, chemin, miniature et propriétés multimédias Windows) pour les autres types de fichiers et dossiers.
+- **Interface adaptative aux écrans** : les fenêtres d'aperçu et de paramètres s'adaptent automatiquement à la résolution, au facteur d'échelle DPI et au moniteur actif (multi-écrans), en conservant des marges confortables sur les petits écrans avec barre d'outils et barre d'infos réactives.
 - **Vignettes de l'Explorateur Windows** (`PhoenixThumbs.dll`) : génération de miniatures directement dans l'Explorateur Windows, avec outil de diagnostic (`/check-thumbs`) et réparation (`/repair-thumbs`).
 - **OCR natif Windows (Live Text) & Traduction** : sélection de texte et traduction directement sur les images, PDF, AI, PSD, documents Office et fichiers texte (support multilingue dont l'arabe / RTL).
 - **Mode hors ligne** : conçu pour fonctionner avec des moteurs embarqués **Ghostscript** et **ImageMagick** sans dépendance externe.
@@ -40,7 +41,7 @@ PhoenixVision/
 ├── licenses/                    # Licences et notices tierces (Ghostscript, ImageMagick)
 ├── Compiler.ps1                 # Script PowerShell de compilation & packaging
 ├── PhoenixVision_Offline.iss    # Script Inno Setup (installateur hors ligne)
-└── Lisez-moi.txt                # Notes de version v7.1
+└── Lisez-moi.txt                # Notes de version v7.2
 ```
 
 ---

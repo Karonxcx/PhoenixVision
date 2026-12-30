@@ -19,15 +19,15 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("AMRANI Hani")]
 [assembly: AssemblyProduct("Phoenix Vision")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 AMRANI Hani")]
-[assembly: AssemblyVersion("7.1.0.0")]
-[assembly: AssemblyFileVersion("7.1.0.0")]
+[assembly: AssemblyVersion("7.2.0.0")]
+[assembly: AssemblyFileVersion("7.2.0.0")]
 
 namespace PhoenixVision
 {
     static class AppBrand
     {
         public const string Name = "Phoenix Vision";
-        public const string Version = "7.1";
+        public const string Version = "7.2";
         public const string Publisher = "AMRANI Hani";
 
         public static bool IsLight = false;
@@ -174,6 +174,187 @@ namespace PhoenixVision
             path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
             path.CloseFigure();
             return path;
+        }
+    }
+
+    public static class AdaptiveWindowLayout
+    {
+        public const int DefaultPreviewMinWidth = 520;
+        public const int DefaultPreviewMinHeight = 360;
+        public const int DefaultSettingsPreferredWidth = 890;
+        public const int DefaultSettingsPreferredHeight = 646;
+        public const int DefaultSettingsMinWidth = 640;
+        public const int DefaultSettingsMinHeight = 420;
+
+        public static Rectangle NormalizeWorkingArea(Rectangle workingArea)
+        {
+            if (workingArea.Width <= 0 || workingArea.Height <= 0)
+                return new Rectangle(0, 0, 1280, 720);
+            return workingArea;
+        }
+
+        public static Screen ResolveScreenForHandleOrCursor(IntPtr windowHandle)
+        {
+            try
+            {
+                if (windowHandle != IntPtr.Zero)
+                {
+                    Screen fromHandle = Screen.FromHandle(windowHandle);
+                    if (fromHandle != null) return fromHandle;
+                }
+            }
+            catch { }
+
+            try
+            {
+                Screen fromCursor = Screen.FromPoint(Cursor.Position);
+                if (fromCursor != null) return fromCursor;
+            }
+            catch { }
+
+            return Screen.PrimaryScreen;
+        }
+
+        public static Rectangle GetWorkingAreaOrFallback(Screen screen)
+        {
+            if (screen != null) return NormalizeWorkingArea(screen.WorkingArea);
+            try
+            {
+                if (Screen.PrimaryScreen != null)
+                    return NormalizeWorkingArea(Screen.PrimaryScreen.WorkingArea);
+            }
+            catch { }
+            return new Rectangle(0, 0, 1280, 720);
+        }
+
+        public static Size ComputePreviewMinimumSize(Rectangle workingArea)
+        {
+            Rectangle wa = NormalizeWorkingArea(workingArea);
+            int maxW = Math.Max(320, wa.Width - 36);
+            int maxH = Math.Max(240, wa.Height - 36);
+            return new Size(Math.Min(DefaultPreviewMinWidth, maxW), Math.Min(DefaultPreviewMinHeight, maxH));
+        }
+
+        public static Size ComputePreviewMaxFloatingSize(Rectangle workingArea)
+        {
+            Rectangle wa = NormalizeWorkingArea(workingArea);
+            Size minSize = ComputePreviewMinimumSize(wa);
+            int marginX = Math.Max(32, Math.Min(96, wa.Width / 16));
+            int marginY = Math.Max(32, Math.Min(96, wa.Height / 14));
+            int maxW = Math.Min(wa.Width - marginX * 2, (int)Math.Round(wa.Width * 0.84));
+            int maxH = Math.Min(wa.Height - marginY * 2, (int)Math.Round(wa.Height * 0.84));
+            maxW = Math.Max(minSize.Width, Math.Min(Math.Max(minSize.Width, wa.Width - 20), maxW));
+            maxH = Math.Max(minSize.Height, Math.Min(Math.Max(minSize.Height, wa.Height - 20), maxH));
+            return new Size(maxW, maxH);
+        }
+
+        public static Size ComputeAdaptivePreviewSize(Rectangle workingArea)
+        {
+            Rectangle wa = NormalizeWorkingArea(workingArea);
+            Size minSize = ComputePreviewMinimumSize(wa);
+            Size maxFloating = ComputePreviewMaxFloatingSize(wa);
+
+            double widthRatio = (wa.Width <= 1440) ? 0.64 : ((wa.Width <= 2000) ? 0.60 : 0.52);
+            double heightRatio = (wa.Height <= 860) ? 0.68 : ((wa.Height <= 1150) ? 0.68 : 0.60);
+
+            int targetW = (int)Math.Round(wa.Width * widthRatio);
+            int targetH = (int)Math.Round(wa.Height * heightRatio);
+
+            int capW = (wa.Width >= 2400) ? 1320 : 1140;
+            int capH = (wa.Height >= 1300) ? 860 : 740;
+            if (targetW > capW) targetW = capW;
+            if (targetH > capH) targetH = capH;
+
+            if (wa.Width >= wa.Height)
+            {
+                int maxAspectW = (int)Math.Round(targetH * 1.68);
+                if (targetW > maxAspectW) targetW = maxAspectW;
+            }
+            else
+            {
+                int maxAspectH = (int)Math.Round(targetW * 1.30);
+                if (targetH > maxAspectH) targetH = maxAspectH;
+            }
+
+            targetW = Clamp(targetW, minSize.Width, maxFloating.Width);
+            targetH = Clamp(targetH, minSize.Height, maxFloating.Height);
+            return new Size(targetW, targetH);
+        }
+
+        public static Rectangle ComputePreviewBounds(Rectangle workingArea, bool rememberWindowSize, bool hasCustomSize, int savedWidth, int savedHeight)
+        {
+            Rectangle wa = NormalizeWorkingArea(workingArea);
+            Size minSize = ComputePreviewMinimumSize(wa);
+            Size maxFloating = ComputePreviewMaxFloatingSize(wa);
+            Size size;
+
+            if (rememberWindowSize && hasCustomSize && savedWidth > 0 && savedHeight > 0)
+            {
+                int w = Clamp(savedWidth, minSize.Width, maxFloating.Width);
+                int h = Clamp(savedHeight, minSize.Height, maxFloating.Height);
+                size = new Size(w, h);
+            }
+            else
+            {
+                size = ComputeAdaptivePreviewSize(wa);
+            }
+
+            return CenterSizeInWorkingArea(size, wa);
+        }
+
+        public static Size ComputeSettingsMinimumSize(Rectangle workingArea)
+        {
+            Rectangle wa = NormalizeWorkingArea(workingArea);
+            int maxW = Math.Max(460, wa.Width - 36);
+            int maxH = Math.Max(340, wa.Height - 36);
+            return new Size(Math.Min(DefaultSettingsMinWidth, maxW), Math.Min(DefaultSettingsMinHeight, maxH));
+        }
+
+        public static Rectangle ComputeAdaptiveSettingsBounds(Rectangle workingArea)
+        {
+            Rectangle wa = NormalizeWorkingArea(workingArea);
+            Size minSize = ComputeSettingsMinimumSize(wa);
+
+            int safeMaxW = Math.Max(minSize.Width, wa.Width - 20);
+            int safeMaxH = Math.Max(minSize.Height, wa.Height - 20);
+            int targetMaxW = Math.Min(wa.Width - 40, (int)Math.Round(wa.Width * 0.78));
+            int targetMaxH = Math.Min(wa.Height - 40, (int)Math.Round(wa.Height * 0.78));
+
+            int w = Clamp(Math.Min(DefaultSettingsPreferredWidth, targetMaxW), minSize.Width, safeMaxW);
+            int h = Clamp(Math.Min(DefaultSettingsPreferredHeight, targetMaxH), minSize.Height, safeMaxH);
+            return CenterSizeInWorkingArea(new Size(w, h), wa);
+        }
+
+        public static Rectangle ClampBoundsToWorkingArea(Rectangle bounds, Rectangle workingArea, Size minSize, Size maxSize)
+        {
+            Rectangle wa = NormalizeWorkingArea(workingArea);
+            int limMaxW = Math.Max(minSize.Width, Math.Min(maxSize.Width, wa.Width));
+            int limMaxH = Math.Max(minSize.Height, Math.Min(maxSize.Height, wa.Height));
+
+            int w = Clamp(bounds.Width, minSize.Width, limMaxW);
+            int h = Clamp(bounds.Height, minSize.Height, limMaxH);
+
+            int x = Clamp(bounds.X, wa.Left, Math.Max(wa.Left, wa.Right - w));
+            int y = Clamp(bounds.Y, wa.Top, Math.Max(wa.Top, wa.Bottom - h));
+            return new Rectangle(x, y, w, h);
+        }
+
+        public static Rectangle CenterSizeInWorkingArea(Size size, Rectangle workingArea)
+        {
+            Rectangle wa = NormalizeWorkingArea(workingArea);
+            int w = Math.Min(size.Width, wa.Width);
+            int h = Math.Min(size.Height, wa.Height);
+            int x = wa.Left + Math.Max(0, (wa.Width - w) / 2);
+            int y = wa.Top + Math.Max(0, (wa.Height - h) / 2);
+            return new Rectangle(x, y, w, h);
+        }
+
+        private static int Clamp(int value, int min, int max)
+        {
+            if (max < min) return min;
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
         }
     }
 
@@ -340,6 +521,7 @@ namespace PhoenixVision
 
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
             _hookWatchdog = new System.Windows.Forms.Timer();
             _hookWatchdog.Interval = 30000;
@@ -381,6 +563,7 @@ namespace PhoenixVision
 
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             if (_hookWatchdog != null) _hookWatchdog.Stop();
             UninstallKeyboardHook();
             if (_trayIcon != null) _trayIcon.Visible = false;
@@ -404,6 +587,28 @@ namespace PhoenixVision
             if (Config != null && Config.ThemeMode == 0 && _signalWindow != null && !_signalWindow.IsDisposed)
             {
                 _signalWindow.BeginInvoke(new Action(() => ApplyThemeEverywhere()));
+            }
+        }
+
+        private static void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            if (_signalWindow != null && !_signalWindow.IsDisposed)
+            {
+                _signalWindow.BeginInvoke(new Action(() =>
+                {
+                    if (_previewForm != null && !_previewForm.IsDisposed)
+                        _previewForm.HandleDisplaySettingsChanged();
+                    if (_settingsForm != null && !_settingsForm.IsDisposed)
+                        _settingsForm.HandleDisplaySettingsChanged();
+                }));
+            }
+        }
+
+        public static void ResetPreviewWindowSize()
+        {
+            if (_previewForm != null && !_previewForm.IsDisposed)
+            {
+                _previewForm.ResetToAdaptiveSize();
             }
         }
 
@@ -551,7 +756,11 @@ namespace PhoenixVision
             }
             _settingsForm.ReloadFromConfig();
             _settingsForm.SelectTabPublic(tabIndex);
-            if (!_settingsForm.Visible) _settingsForm.Show();
+            if (!_settingsForm.Visible)
+            {
+                _settingsForm.AdaptToActiveScreen();
+                _settingsForm.Show();
+            }
             if (_settingsForm.WindowState == FormWindowState.Minimized)
                 _settingsForm.WindowState = FormWindowState.Normal;
             _settingsForm.BringToFront();
@@ -800,7 +1009,7 @@ namespace PhoenixVision
                     {
                         if (request == _selectionRequestId && GetForegroundWindow() == fg &&
                             _previewForm != null && !_previewForm.Visible)
-                            _previewForm.ShowFile(file);
+                            _previewForm.ShowFile(file, fg);
                     }));
                 }
                 catch (Exception ex) { LastLog = "Sélection : " + ex.Message; }
@@ -1410,19 +1619,26 @@ namespace PhoenixVision
             if (_selected)
             {
                 using (SolidBrush bar = new SolidBrush(AppBrand.Crimson))
-                    g.FillRectangle(bar, 6, 10, 3, this.Height - 20);
+                    g.FillRectangle(bar, 6, 8, 3, Math.Max(8, this.Height - 16));
             }
 
             Color titleCol = _selected ? (AppBrand.IsLight ? AppBrand.CrimsonDark : Color.White) : AppBrand.TextPrimary;
             Color subCol = _selected ? (AppBrand.IsLight ? AppBrand.Crimson : Color.FromArgb(228, 165, 170)) : AppBrand.TextMuted;
 
-            using (Font fTitle = new Font("Segoe UI", 9.2f, _selected ? FontStyle.Bold : FontStyle.Regular))
+            bool compactH = this.Height <= 42;
+            int textX = (this.Width < 168) ? 14 : 18;
+            int textW = Math.Max(40, this.Width - textX - 10);
+            Rectangle titleRect = new Rectangle(textX, compactH ? 4 : 7, textW, 18);
+            Rectangle subRect = new Rectangle(textX, compactH ? 21 : 25, textW, 15);
+
+            using (Font fTitle = new Font("Segoe UI", this.Width < 168 ? 8.6f : 9.2f, _selected ? FontStyle.Bold : FontStyle.Regular))
             using (Font fSub = new Font("Segoe UI", 7.4f, FontStyle.Regular))
             using (SolidBrush bTitle = new SolidBrush(titleCol))
             using (SolidBrush bSub = new SolidBrush(subCol))
+            using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Near, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
             {
-                g.DrawString(this.Text, fTitle, bTitle, 18, 7);
-                g.DrawString(this.Subtitle, fSub, bSub, 18, 25);
+                g.DrawString(this.Text, fTitle, bTitle, titleRect, sf);
+                g.DrawString(this.Subtitle, fSub, bSub, subRect, sf);
             }
         }
     }
@@ -1820,8 +2036,9 @@ namespace PhoenixVision
         {
             if (_image == null || _image.Width <= 0 || _image.Height <= 0 || this.Width <= 0 || this.Height <= 0)
                 return 1.0f;
-            float sx = (float)Math.Max(1, this.Width - 36) / _image.Width;
-            float sy = (float)Math.Max(1, this.Height - 36) / _image.Height;
+            int pad = Math.Max(14, Math.Min(36, Math.Min(this.Width, this.Height) / 14));
+            float sx = (float)Math.Max(1, this.Width - pad) / _image.Width;
+            float sy = (float)Math.Max(1, this.Height - pad) / _image.Height;
             float s = Math.Min(sx, sy);
             return s > 1.0f ? 1.0f : s;
         }
@@ -2324,6 +2541,7 @@ namespace PhoenixVision
         private Panel _outerFrame;
         private Panel _innerShell;
         private Panel _header;
+        private PictureBox _logoBox;
         private Panel _accentLine;
         private ZoomCanvas _canvas;
         private Label _statusLabel;
@@ -2344,6 +2562,9 @@ namespace PhoenixVision
         private Button _btnOpen;
         private Button _btnMore;
         private Button _btnClose;
+        private Font _btnFontNormal;
+        private Font _btnFontCompact;
+        private Font _btnFontUltra;
         private ContextMenuStrip _ctxMenu;
         private ContextMenuStrip _moreMenu;
         private ContextMenuStrip _trLangMenu;
@@ -2402,6 +2623,12 @@ namespace PhoenixVision
         private int _rotationDeg = 0;
         private bool _isFullScreen = false;
         private Rectangle _restoreBounds;
+        private bool _userResizedWindow = false;
+        private Size _sizeBeforeResize;
+        private int _chromeDensity = -1; // 0 = normal, 1 = compact, 2 = ultra-compact
+        private string _infoRightFull = "Espace : Fermer  |  Ctrl+Molette : Pages  |  Y : Traduire  |  T : Texte  |  Ctrl+C : Copier";
+        private string _infoRightMedium = "Espace : Fermer  |  Y : Traduire  |  T : Texte";
+        private string _infoRightCompact = "Espace : Fermer";
 
         private bool _ocrScanning = false;
         private bool _translating = false;
@@ -2421,6 +2648,11 @@ namespace PhoenixVision
         private bool _allowClose = false;
 
         private const int WM_NCHITTEST = 0x84;
+        private const int WM_NCLBUTTONDOWN = 0xA1;
+        private const int HTLEFT = 10;
+        private const int HTRIGHT = 11;
+        private const int HTBOTTOM = 15;
+        private const int HTBOTTOMLEFT = 16;
         private const int HTBOTTOMRIGHT = 17;
 
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -2430,14 +2662,24 @@ namespace PhoenixVision
         {
             this.DoubleBuffered = true;
             this.FormBorderStyle = FormBorderStyle.None;
-            this.StartPosition = FormStartPosition.CenterScreen;
+            this.StartPosition = FormStartPosition.Manual;
             this.BackColor = AppBrand.BgWindow;
-            this.MinimumSize = new Size(760, 460);
-            this.Size = new Size(Program.Config.WindowWidth, Program.Config.WindowHeight);
+            Rectangle initialWa = AdaptiveWindowLayout.GetWorkingAreaOrFallback(Screen.PrimaryScreen);
+            this.MinimumSize = AdaptiveWindowLayout.ComputePreviewMinimumSize(initialWa);
+            this.Bounds = AdaptiveWindowLayout.ComputePreviewBounds(
+                initialWa,
+                Program.Config.RememberWindowSize,
+                Program.Config.WindowSizeCustom,
+                Program.Config.WindowWidth,
+                Program.Config.WindowHeight);
             this.TopMost = Program.Config.TopMost;
             this.ShowInTaskbar = false;
             this.KeyPreview = true;
             this.Icon = AppBrand.GetAppIcon();
+
+            _btnFontNormal = new Font("Segoe UI", 8.4f, FontStyle.Bold);
+            _btnFontCompact = new Font("Segoe UI", 8.0f, FontStyle.Bold);
+            _btnFontUltra = new Font("Segoe UI", 7.6f, FontStyle.Bold);
 
             _fadeTimer = new System.Windows.Forms.Timer();
             _fadeTimer.Interval = 14;
@@ -2468,7 +2710,7 @@ namespace PhoenixVision
             // --- BARRE SUPERIEURE EPUREE ---
             _header = new Panel { Dock = DockStyle.Top, Height = 42, BackColor = AppBrand.BgHeader };
 
-            PictureBox logoBox = new PictureBox
+            _logoBox = new PictureBox
             {
                 Image = AppBrand.GetLogoImage(),
                 SizeMode = PictureBoxSizeMode.Zoom,
@@ -2483,7 +2725,8 @@ namespace PhoenixVision
                 ForeColor = AppBrand.TextPrimary,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 Dock = DockStyle.Fill,
-                Padding = new Padding(42, 0, 0, 0),
+                Padding = new Padding(42, 0, 6, 0),
+                AutoEllipsis = true,
                 TextAlign = ContentAlignment.MiddleLeft
             };
             _titleLabel.MouseDown += (s, e) =>
@@ -2494,7 +2737,7 @@ namespace PhoenixVision
                     else
                     {
                         ReleaseCapture();
-                        SendMessage(this.Handle, 0xA1, 0x2, 0);
+                        SendMessage(this.Handle, WM_NCLBUTTONDOWN, 0x2, 0);
                     }
                 }
             };
@@ -2527,8 +2770,8 @@ namespace PhoenixVision
             _btnPrev = MakeHeaderButton("‹", 28, AppBrand.TextPrimary, (s, e) => NavigateSibling(-1));
 
             _header.Controls.Add(_titleLabel);
-            _header.Controls.Add(logoBox);
-            logoBox.BringToFront();
+            _header.Controls.Add(_logoBox);
+            _logoBox.BringToFront();
             _header.Controls.Add(_pageControls);
             _header.Controls.Add(_btnPrev);
             _header.Controls.Add(_btnNext);
@@ -2549,13 +2792,15 @@ namespace PhoenixVision
                 Text = "",
                 ForeColor = AppBrand.TextSecondary,
                 Font = new Font("Segoe UI", 8.3f, FontStyle.Regular),
-                Dock = DockStyle.Left,
-                AutoSize = true,
+                Dock = DockStyle.Fill,
+                AutoSize = false,
+                AutoEllipsis = true,
+                Padding = new Padding(0, 0, 8, 0),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             _infoRight = new Label
             {
-                Text = "Espace : Fermer  |  Ctrl+Molette : Pages  |  Y : Traduire  |  T : Texte  |  Ctrl+C : Copier",
+                Text = _infoRightFull,
                 ForeColor = AppBrand.TextMuted,
                 Font = new Font("Segoe UI", 8f, FontStyle.Regular),
                 Dock = DockStyle.Right,
@@ -2564,6 +2809,34 @@ namespace PhoenixVision
             };
             _infoBar.Controls.Add(_infoLeft);
             _infoBar.Controls.Add(_infoRight);
+
+            MouseEventHandler gripMove = (s, e) =>
+            {
+                if (_isFullScreen)
+                {
+                    _infoBar.Cursor = Cursors.Default;
+                    return;
+                }
+                Control ctrl = s as Control;
+                Point pt = (ctrl != null && ctrl != _infoBar) ? _infoBar.PointToClient(ctrl.PointToScreen(e.Location)) : e.Location;
+                bool inGrip = pt.X >= _infoBar.Width - 20 && pt.Y >= 2;
+                _infoBar.Cursor = inGrip ? Cursors.SizeNWSE : Cursors.Default;
+            };
+            MouseEventHandler gripDown = (s, e) =>
+            {
+                if (e.Button != MouseButtons.Left || _isFullScreen) return;
+                Control ctrl = s as Control;
+                Point pt = (ctrl != null && ctrl != _infoBar) ? _infoBar.PointToClient(ctrl.PointToScreen(e.Location)) : e.Location;
+                if (pt.X >= _infoBar.Width - 20 && pt.Y >= 2)
+                {
+                    ReleaseCapture();
+                    SendMessage(this.Handle, WM_NCLBUTTONDOWN, HTBOTTOMRIGHT, 0);
+                }
+            };
+            _infoBar.MouseMove += gripMove;
+            _infoBar.MouseDown += gripDown;
+            _infoRight.MouseMove += gripMove;
+            _infoRight.MouseDown += gripDown;
 
             _infoBar.Paint += (s, e) =>
             {
@@ -2644,6 +2917,9 @@ namespace PhoenixVision
                 else if (Program.Config.EnableMultiPageNav && e.KeyCode == Keys.PageDown) NavigatePage(1);
                 else if (Program.Config.EnableMultiPageNav && e.KeyCode == Keys.PageUp) NavigatePage(-1);
             };
+
+            UpdateResponsiveChrome();
+            ApplyResponsiveInfoRight();
         }
 
         public void ApplyTheme()
@@ -2819,6 +3095,9 @@ namespace PhoenixVision
             ToolStripMenuItem mFull = new ToolStripMenuItem("Plein ecran  (F)");
             mFull.Click += (s, e) => ToggleFullScreen();
 
+            ToolStripMenuItem mAdaptSize = new ToolStripMenuItem("Taille fenetre adaptee a l'ecran");
+            mAdaptSize.Click += (s, e) => ResetToAdaptiveSize();
+
             _mSepZoom = new ToolStripSeparator();
             _mZoom100 = new ToolStripMenuItem("Taille reelle 100%  (1)");
             _mZoom100.Click += (s, e) => { if (CanZoomCurrent) _canvas.SetActualSize100(); };
@@ -2837,6 +3116,7 @@ namespace PhoenixVision
             _moreMenu.Items.Add(_mRot);
             _moreMenu.Items.Add(mBg);
             _moreMenu.Items.Add(mFull);
+            _moreMenu.Items.Add(mAdaptSize);
             _moreMenu.Items.Add(_mSepZoom);
             _moreMenu.Items.Add(_mZoom100);
             _moreMenu.Items.Add(_mFit);
@@ -2900,14 +3180,225 @@ namespace PhoenixVision
             _moreMenu.Show(_btnMore, new Point(0, _btnMore.Height));
         }
 
+        protected override void OnResizeBegin(EventArgs e)
+        {
+            base.OnResizeBegin(e);
+            _sizeBeforeResize = this.Size;
+        }
+
+        protected override void OnResizeEnd(EventArgs e)
+        {
+            base.OnResizeEnd(e);
+            if (!_isFullScreen && this.Size != _sizeBeforeResize)
+            {
+                _userResizedWindow = true;
+            }
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            UpdateResponsiveChrome();
+            ApplyResponsiveInfoRight();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (_btnFontNormal != null) { _btnFontNormal.Dispose(); _btnFontNormal = null; }
+                if (_btnFontCompact != null) { _btnFontCompact.Dispose(); _btnFontCompact = null; }
+                if (_btnFontUltra != null) { _btnFontUltra.Dispose(); _btnFontUltra = null; }
+            }
+            base.Dispose(disposing);
+        }
+
+        private void ApplyAdaptiveBoundsForScreen(Screen targetScreen, bool allowRememberedSize)
+        {
+            Rectangle wa = AdaptiveWindowLayout.GetWorkingAreaOrFallback(targetScreen);
+            this.MinimumSize = AdaptiveWindowLayout.ComputePreviewMinimumSize(wa);
+
+            if (_isFullScreen)
+            {
+                this.Bounds = wa;
+                if (_restoreBounds.Width > 0 && _restoreBounds.Height > 0)
+                {
+                    Size maxFloat = AdaptiveWindowLayout.ComputePreviewMaxFloatingSize(wa);
+                    _restoreBounds = AdaptiveWindowLayout.ClampBoundsToWorkingArea(_restoreBounds, wa, this.MinimumSize, maxFloat);
+                }
+            }
+            else
+            {
+                this.Bounds = AdaptiveWindowLayout.ComputePreviewBounds(
+                    wa,
+                    allowRememberedSize && Program.Config.RememberWindowSize,
+                    allowRememberedSize && Program.Config.WindowSizeCustom,
+                    Program.Config.WindowWidth,
+                    Program.Config.WindowHeight);
+            }
+
+            UpdateResponsiveChrome();
+            ApplyResponsiveInfoRight();
+        }
+
+        public void ResetToAdaptiveSize()
+        {
+            _isFullScreen = false;
+            _userResizedWindow = false;
+            Program.Config.WindowSizeCustom = false;
+            Program.Config.WindowWidth = 0;
+            Program.Config.WindowHeight = 0;
+            Program.Config.Save(null);
+
+            Screen scr = this.Visible ? Screen.FromControl(this) : AdaptiveWindowLayout.ResolveScreenForHandleOrCursor(IntPtr.Zero);
+            ApplyAdaptiveBoundsForScreen(scr, false);
+            if (_canvas != null && _canvas.Image != null) _canvas.ResetZoom();
+            if (_infoBar != null) _infoBar.Invalidate();
+        }
+
+        public void HandleDisplaySettingsChanged()
+        {
+            if (IsDisposed) return;
+            Screen scr = this.Visible ? Screen.FromControl(this) : AdaptiveWindowLayout.ResolveScreenForHandleOrCursor(IntPtr.Zero);
+            Rectangle wa = AdaptiveWindowLayout.GetWorkingAreaOrFallback(scr);
+            this.MinimumSize = AdaptiveWindowLayout.ComputePreviewMinimumSize(wa);
+
+            if (_isFullScreen)
+            {
+                this.Bounds = wa;
+                if (_restoreBounds.Width > 0 && _restoreBounds.Height > 0)
+                {
+                    Size maxFloat = AdaptiveWindowLayout.ComputePreviewMaxFloatingSize(wa);
+                    _restoreBounds = AdaptiveWindowLayout.ClampBoundsToWorkingArea(_restoreBounds, wa, this.MinimumSize, maxFloat);
+                }
+            }
+            else if (this.Visible)
+            {
+                Size maxFloat = AdaptiveWindowLayout.ComputePreviewMaxFloatingSize(wa);
+                this.Bounds = AdaptiveWindowLayout.ClampBoundsToWorkingArea(this.Bounds, wa, this.MinimumSize, maxFloat);
+            }
+            else
+            {
+                ApplyAdaptiveBoundsForScreen(scr, true);
+            }
+
+            UpdateResponsiveChrome();
+            ApplyResponsiveInfoRight();
+            if (_infoBar != null) _infoBar.Invalidate();
+        }
+
+        private void UpdateResponsiveChrome()
+        {
+            if (_header == null || _infoBar == null || _btnClose == null) return;
+
+            int w = this.ClientSize.Width;
+            int h = this.ClientSize.Height;
+            int density = (w < 600) ? 2 : ((w < 780 || h < 480) ? 1 : 0);
+            if (density == _chromeDensity) return;
+            _chromeDensity = density;
+
+            Font btnFont = (density == 2) ? _btnFontUltra : ((density == 1) ? _btnFontCompact : _btnFontNormal);
+            int headerH = (density == 2) ? 36 : ((density == 1) ? 38 : 42);
+            int infoH = (density == 2) ? 24 : ((density == 1) ? 26 : 28);
+            int logoSz = (density == 2) ? 20 : ((density == 1) ? 22 : 24);
+            int logoX = (density == 2) ? 8 : 12;
+
+            _header.SuspendLayout();
+            _header.Height = headerH;
+            if (_logoBox != null)
+            {
+                _logoBox.Size = new Size(logoSz, logoSz);
+                _logoBox.Location = new Point(logoX, (headerH - logoSz) / 2);
+            }
+            if (_titleLabel != null)
+            {
+                _titleLabel.Padding = new Padding(logoX + logoSz + 6, 0, 4, 0);
+            }
+
+            _btnClose.Width = (density == 2) ? 32 : ((density == 1) ? 34 : 38);
+            _btnMore.Width = (density == 2) ? 30 : ((density == 1) ? 32 : 36);
+            _btnOpen.Width = (density == 2) ? 44 : ((density == 1) ? 48 : 54);
+            _btnCopy.Width = (density == 2) ? 50 : ((density == 1) ? 58 : 72);
+            _btnText.Width = (density == 2) ? 42 : ((density == 1) ? 46 : 58);
+            _btnTrLang.Width = (density == 2) ? 34 : ((density == 1) ? 36 : 40);
+            _btnTranslate.Width = (density == 2) ? 46 : ((density == 1) ? 52 : 68);
+            _btnNext.Width = (density == 2) ? 22 : ((density == 1) ? 24 : 28);
+            _btnPrev.Width = (density == 2) ? 22 : ((density == 1) ? 24 : 28);
+            _pageControls.Width = (density == 2) ? 74 : ((density == 1) ? 84 : 100);
+            _btnPgPrev.Width = (density == 2) ? 20 : 24;
+            _btnPgNext.Width = (density == 2) ? 20 : 24;
+
+            Button[] allBtns = new Button[] { _btnClose, _btnMore, _btnOpen, _btnCopy, _btnText, _btnTrLang, _btnTranslate, _btnNext, _btnPrev, _btnPgPrev, _btnPgNext };
+            for (int i = 0; i < allBtns.Length; i++)
+            {
+                if (allBtns[i] != null && btnFont != null) allBtns[i].Font = btnFont;
+            }
+            _header.ResumeLayout(true);
+
+            _infoBar.Height = infoH;
+            _infoBar.Padding = new Padding(density == 2 ? 8 : 12, 0, 20, 0);
+            UpdateActionButtons();
+        }
+
+        private void ApplyResponsiveInfoRight()
+        {
+            if (_infoBar == null || _infoRight == null) return;
+            int w = this.ClientSize.Width;
+            if (w >= 920)
+            {
+                _infoRight.Text = _infoRightFull;
+                _infoRight.Visible = !string.IsNullOrEmpty(_infoRightFull);
+            }
+            else if (w >= 700)
+            {
+                _infoRight.Text = _infoRightMedium;
+                _infoRight.Visible = !string.IsNullOrEmpty(_infoRightMedium);
+            }
+            else if (w >= 560)
+            {
+                _infoRight.Text = _infoRightCompact;
+                _infoRight.Visible = !string.IsNullOrEmpty(_infoRightCompact);
+            }
+            else
+            {
+                _infoRight.Visible = false;
+            }
+        }
+
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WM_NCHITTEST && !_isFullScreen)
             {
-                Point pos = this.PointToClient(new Point(m.LParam.ToInt32() & 0xffff, m.LParam.ToInt32() >> 16));
-                if (pos.X >= this.ClientSize.Width - 18 && pos.Y >= this.ClientSize.Height - 18)
+                int lp = m.LParam.ToInt32();
+                int screenX = (short)(lp & 0xffff);
+                int screenY = (short)((lp >> 16) & 0xffff);
+                Point pos = this.PointToClient(new Point(screenX, screenY));
+                int w = this.ClientSize.Width;
+                int h = this.ClientSize.Height;
+
+                if (pos.X >= w - 18 && pos.Y >= h - 18)
                 {
                     m.Result = (IntPtr)HTBOTTOMRIGHT;
+                    return;
+                }
+                if (pos.X <= 6 && pos.Y >= h - 12)
+                {
+                    m.Result = (IntPtr)HTBOTTOMLEFT;
+                    return;
+                }
+                if (pos.Y >= h - 6)
+                {
+                    m.Result = (IntPtr)HTBOTTOM;
+                    return;
+                }
+                if (pos.X <= 6)
+                {
+                    m.Result = (IntPtr)HTLEFT;
+                    return;
+                }
+                if (pos.X >= w - 6 && pos.Y > (_header != null ? _header.Height : 42))
+                {
+                    m.Result = (IntPtr)HTRIGHT;
                     return;
                 }
             }
@@ -2924,7 +3415,7 @@ namespace PhoenixVision
                 FlatStyle = FlatStyle.Flat,
                 ForeColor = fg,
                 BackColor = AppBrand.BgHeader,
-                Font = new Font("Segoe UI", 8.4f, FontStyle.Bold),
+                Font = _btnFontNormal ?? new Font("Segoe UI", 8.4f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 TabStop = false
             };
@@ -3119,6 +3610,7 @@ namespace PhoenixVision
         {
             bool canText = CanLiveTextCurrent;
             bool canTr = CanTranslateCurrent;
+            bool compact = (_chromeDensity > 0);
             _btnText.Visible = canText;
             _btnText.Enabled = canText;
             _btnTranslate.Visible = canTr;
@@ -3135,13 +3627,13 @@ namespace PhoenixVision
             }
             else if (_canvas.ShowTranslatedOverlay)
             {
-                _btnTranslate.Text = "Original";
+                _btnTranslate.Text = compact ? "Orig." : "Original";
                 _btnTranslate.BackColor = AppBrand.BlueTranslate;
                 _btnTranslate.ForeColor = Color.White;
             }
             else
             {
-                _btnTranslate.Text = "Traduire";
+                _btnTranslate.Text = compact ? "Trad." : "Traduire";
                 _btnTranslate.BackColor = AppBrand.BgHeader;
                 _btnTranslate.ForeColor = (_canvas.TranslationBlockCount > 0) ? AppBrand.BlueTranslate : AppBrand.TextSecondary;
             }
@@ -3162,7 +3654,7 @@ namespace PhoenixVision
 
             if (_canvas.HasTextSelection)
             {
-                _btnCopy.Text = "Copier txt";
+                _btnCopy.Text = (_chromeDensity == 2) ? "Cop." : (compact ? "Cop. txt" : "Copier txt");
                 _btnCopy.BackColor = AppBrand.Crimson;
                 _btnCopy.ForeColor = Color.White;
                 _btnCopy.FlatAppearance.MouseOverBackColor = AppBrand.CrimsonDark;
@@ -3341,19 +3833,29 @@ namespace PhoenixVision
 
         private void ToggleFullScreen()
         {
+            Screen scr = Screen.FromControl(this);
+            Rectangle wa = AdaptiveWindowLayout.GetWorkingAreaOrFallback(scr);
             if (!_isFullScreen)
             {
                 _restoreBounds = this.Bounds;
-                Screen scr = Screen.FromControl(this);
-                this.Bounds = scr.WorkingArea;
+                this.MinimumSize = AdaptiveWindowLayout.ComputePreviewMinimumSize(wa);
+                this.Bounds = wa;
                 _isFullScreen = true;
             }
             else
             {
-                if (_restoreBounds.Width >= 760 && _restoreBounds.Height >= 460)
-                    this.Bounds = _restoreBounds;
+                Size minSize = AdaptiveWindowLayout.ComputePreviewMinimumSize(wa);
+                Size maxFloat = AdaptiveWindowLayout.ComputePreviewMaxFloatingSize(wa);
+                this.MinimumSize = minSize;
+                if (_restoreBounds.Width > 0 && _restoreBounds.Height > 0)
+                    this.Bounds = AdaptiveWindowLayout.ClampBoundsToWorkingArea(_restoreBounds, wa, minSize, maxFloat);
+                else
+                    this.Bounds = AdaptiveWindowLayout.ComputePreviewBounds(wa, false, false, 0, 0);
                 _isFullScreen = false;
             }
+            UpdateResponsiveChrome();
+            ApplyResponsiveInfoRight();
+            _infoBar.Invalidate();
             _canvas.ResetZoom();
         }
 
@@ -3436,15 +3938,18 @@ namespace PhoenixVision
         {
             _fadeTimer.Stop();
             _crispZoomTimer.Stop();
-            if (!_isFullScreen && Program.Config.RememberWindowSize && this.Width >= 760 && this.Height >= 460)
+            if (!_isFullScreen && _userResizedWindow && Program.Config.RememberWindowSize &&
+                this.Width >= this.MinimumSize.Width && this.Height >= this.MinimumSize.Height)
             {
-                if (Program.Config.WindowWidth != this.Width || Program.Config.WindowHeight != this.Height)
+                if (!Program.Config.WindowSizeCustom || Program.Config.WindowWidth != this.Width || Program.Config.WindowHeight != this.Height)
                 {
                     Program.Config.WindowWidth = this.Width;
                     Program.Config.WindowHeight = this.Height;
+                    Program.Config.WindowSizeCustom = true;
                     Program.Config.Save(null);
                 }
             }
+            _userResizedWindow = false;
             Interlocked.Increment(ref _requestId);
             Interlocked.Increment(ref _ocrRequestId);
             Interlocked.Increment(ref _trRequestId);
@@ -3648,10 +4153,20 @@ namespace PhoenixVision
 
         public void ShowFile(string filePath)
         {
-            ShowFileInternal(filePath, true, 1);
+            ShowFileInternal(filePath, true, 1, IntPtr.Zero);
+        }
+
+        public void ShowFile(string filePath, IntPtr sourceWindowHandle)
+        {
+            ShowFileInternal(filePath, true, 1, sourceWindowHandle);
         }
 
         private void ShowFileInternal(string filePath, bool rebuildList, int pageNum)
+        {
+            ShowFileInternal(filePath, rebuildList, pageNum, IntPtr.Zero);
+        }
+
+        private void ShowFileInternal(string filePath, bool rebuildList, int pageNum, IntPtr sourceWindowHandle)
         {
             _crispZoomTimer.Stop();
             int currentReq = Interlocked.Increment(ref _requestId);
@@ -3686,11 +4201,6 @@ namespace PhoenixVision
             _canvas.ZoomEnabled = CanZoomCurrent;
             _canvas.TextSelectMode = false;
 
-            if (!_isFullScreen && Program.Config.RememberWindowSize)
-            {
-                this.Size = new Size(Program.Config.WindowWidth, Program.Config.WindowHeight);
-            }
-
             _pageControls.Visible = (_totalPages > 1);
             _pageLabel.Text = _currentPage + "/" + _totalPages;
             UpdateActionButtons();
@@ -3707,7 +4217,9 @@ namespace PhoenixVision
 
             if (!this.Visible)
             {
-                this.CenterToScreen();
+                _userResizedWindow = false;
+                Screen targetScreen = AdaptiveWindowLayout.ResolveScreenForHandleOrCursor(sourceWindowHandle);
+                ApplyAdaptiveBoundsForScreen(targetScreen, true);
                 if (Program.Config.SmoothFadeIn)
                 {
                     this.Opacity = 0.15;
@@ -3719,6 +4231,11 @@ namespace PhoenixVision
                     this.Opacity = 1.0;
                     this.Show();
                 }
+            }
+            else
+            {
+                UpdateResponsiveChrome();
+                ApplyResponsiveInfoRight();
             }
             this.Activate();
 
@@ -3921,13 +4438,24 @@ namespace PhoenixVision
             });
         }
 
+        private void SetInfoRightHints(string full, string medium, string compact)
+        {
+            _infoRightFull = full;
+            _infoRightMedium = medium;
+            _infoRightCompact = compact;
+            ApplyResponsiveInfoRight();
+        }
+
         private void UpdateInfoBar()
         {
             _infoLeft.ForeColor = AppBrand.TextSecondary;
             if (_showingFileFacts || _currentContentKind == PreviewContentKind.FileInfo)
             {
                 _infoLeft.Text = "Informations du fichier  |  Entrée : ouvrir avec l’application associée";
-                _infoRight.Text = "Espace : Fermer  |  Entrée : Ouvrir  |  Ctrl+C : Copier les infos";
+                SetInfoRightHints(
+                    "Espace : Fermer  |  Entrée : Ouvrir  |  Ctrl+C : Copier les infos",
+                    "Espace : Fermer  |  Entrée : Ouvrir",
+                    "Espace : Fermer");
                 return;
             }
             if (_currentIsFolder || _currentContentKind == PreviewContentKind.Folder)
@@ -3940,14 +4468,18 @@ namespace PhoenixVision
                         _folderStats.TotalFiles)
                     : "  |  Calcul taille...";
                 _infoLeft.Text = "Dossier" + statsPart + "  |  Page " + _currentPage + "/" + _totalPages + "  |  Entrée : ouvrir";
-                _infoRight.Text = _totalPages > 1
-                    ? "Espace : Fermer  |  Ctrl+Molette : Pages  |  Double-clic : Ouvrir  |  Ctrl+C : Copier"
-                    : "Espace : Fermer  |  Double-clic : Ouvrir  |  Ctrl+C : Copier";
+                SetInfoRightHints(
+                    _totalPages > 1
+                        ? "Espace : Fermer  |  Ctrl+Molette : Pages  |  Double-clic : Ouvrir  |  Ctrl+C : Copier"
+                        : "Espace : Fermer  |  Double-clic : Ouvrir  |  Ctrl+C : Copier",
+                    "Espace : Fermer  |  Double-clic : Ouvrir",
+                    "Espace : Fermer");
                 return;
             }
             if (string.IsNullOrEmpty(_currentFile) || !File.Exists(_currentFile))
             {
                 _infoLeft.Text = "";
+                ApplyResponsiveInfoRight();
                 return;
             }
             try
@@ -3961,13 +4493,19 @@ namespace PhoenixVision
                 {
                     _infoLeft.Text = string.Format("Archive{0}  |  {1}{2}  |  Entrée : ouvrir",
                         string.IsNullOrEmpty(ext) ? "" : " " + ext, sizeStr, pgStr);
-                    _infoRight.Text = _totalPages > 1
-                        ? "Espace : Fermer  |  Ctrl+Molette : Pages  |  Entrée : Ouvrir"
-                        : "Espace : Fermer  |  Entrée : Ouvrir";
+                    SetInfoRightHints(
+                        _totalPages > 1
+                            ? "Espace : Fermer  |  Ctrl+Molette : Pages  |  Entrée : Ouvrir"
+                            : "Espace : Fermer  |  Entrée : Ouvrir",
+                        "Espace : Fermer  |  Entrée : Ouvrir",
+                        "Espace : Fermer");
                     return;
                 }
 
-                _infoRight.Text = "Espace : Fermer  |  Ctrl+Molette : Pages  |  Y : Traduire  |  T : Texte  |  Ctrl+C : Copier";
+                SetInfoRightHints(
+                    "Espace : Fermer  |  Ctrl+Molette : Pages  |  Y : Traduire  |  T : Texte  |  Ctrl+C : Copier",
+                    "Espace : Fermer  |  Y : Traduire  |  T : Texte",
+                    "Espace : Fermer");
                 string dimStr = (_canvas.Image != null)
                     ? string.Format("  |  {0}×{1} px  |  {2}%", _canvas.Image.Width, _canvas.Image.Height, _canvas.DisplayZoomPercent)
                     : "";
@@ -4407,6 +4945,11 @@ namespace PhoenixVision
         private Panel _footer;
         private Panel _pageHost;
 
+        private PictureBox _sideLogo;
+        private Label _brandVer;
+        private PhoenixButton _btnReset;
+        private PhoenixButton _btnSave;
+
         private SidebarNavItem _navDash;
         private SidebarNavItem _navFormats;
         private SidebarNavItem _navViewer;
@@ -4465,6 +5008,23 @@ namespace PhoenixVision
 
         private int _activeTabIdx = 0;
         private bool _allowClose = false;
+        private int _lastBuiltCardWidth = -1;
+        private bool _isRebuildingPages = false;
+
+        private const int WM_NCHITTEST = 0x84;
+        private const int WM_NCLBUTTONDOWN = 0xA1;
+        private const int HTLEFT = 10;
+        private const int HTRIGHT = 11;
+        private const int HTBOTTOM = 15;
+        private const int HTBOTTOMLEFT = 16;
+        private const int HTBOTTOMRIGHT = 17;
+
+        private sealed class SettingsUiSnapshot
+        {
+            public bool Spacebar, Thumbs, Startup, SilentStart, AI, PSD, PDF, Dimension, Word, Images;
+            public bool CrispZoom, FadeIn, LiveText, AutoOcr, TopMost, KeyNav, CloseBlur, RememberSize, Cache;
+            public int ThemeMode, OcrLang, TranslateTarget, PreviewBox, JpegQ, BgMode, ThumbBox, MaxFileMB, Concurrent, CacheMaxMB;
+        }
 
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
@@ -4473,8 +5033,11 @@ namespace PhoenixVision
         {
             this.DoubleBuffered = true;
             this.FormBorderStyle = FormBorderStyle.None;
-            this.StartPosition = FormStartPosition.CenterScreen;
-            this.Size = new Size(890, 646);
+            this.StartPosition = FormStartPosition.Manual;
+            Rectangle initialWa = AdaptiveWindowLayout.GetWorkingAreaOrFallback(
+                AdaptiveWindowLayout.ResolveScreenForHandleOrCursor(IntPtr.Zero));
+            this.MinimumSize = AdaptiveWindowLayout.ComputeSettingsMinimumSize(initialWa);
+            this.Bounds = AdaptiveWindowLayout.ComputeAdaptiveSettingsBounds(initialWa);
             this.BackColor = AppBrand.BgWindow;
             this.Icon = AppBrand.GetAppIcon();
             this.Text = "Phoenix Vision — Parametres";
@@ -4487,14 +5050,264 @@ namespace PhoenixVision
             BuildLayout();
             this.HandleCreated += (s, e) => AppBrand.ApplyModernWindowChrome(this.Handle);
 
+            ApplyResponsiveLayout(true, false);
             ReloadFromConfig();
             SwitchTab(0);
+        }
+
+        public void AdaptToActiveScreen()
+        {
+            if (IsDisposed) return;
+            Screen scr = AdaptiveWindowLayout.ResolveScreenForHandleOrCursor(IntPtr.Zero);
+            Rectangle wa = AdaptiveWindowLayout.GetWorkingAreaOrFallback(scr);
+            this.MinimumSize = AdaptiveWindowLayout.ComputeSettingsMinimumSize(wa);
+            this.Bounds = AdaptiveWindowLayout.ComputeAdaptiveSettingsBounds(wa);
+            ApplyResponsiveLayout(false, true);
+        }
+
+        public void HandleDisplaySettingsChanged()
+        {
+            if (IsDisposed) return;
+            Screen scr = this.Visible ? Screen.FromControl(this) : AdaptiveWindowLayout.ResolveScreenForHandleOrCursor(IntPtr.Zero);
+            Rectangle wa = AdaptiveWindowLayout.GetWorkingAreaOrFallback(scr);
+            this.MinimumSize = AdaptiveWindowLayout.ComputeSettingsMinimumSize(wa);
+            if (this.Visible)
+            {
+                Rectangle maxBox = AdaptiveWindowLayout.ComputeAdaptiveSettingsBounds(wa);
+                Size maxSize = new Size(Math.Max(maxBox.Width, wa.Width - 20), Math.Max(maxBox.Height, wa.Height - 20));
+                this.Bounds = AdaptiveWindowLayout.ClampBoundsToWorkingArea(this.Bounds, wa, this.MinimumSize, maxSize);
+            }
+            else
+            {
+                this.Bounds = AdaptiveWindowLayout.ComputeAdaptiveSettingsBounds(wa);
+            }
+            ApplyResponsiveLayout(false, true);
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            ApplyResponsiveLayout(false, true);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_NCHITTEST && this.WindowState == FormWindowState.Normal)
+            {
+                int lp = m.LParam.ToInt32();
+                int screenX = (short)(lp & 0xffff);
+                int screenY = (short)((lp >> 16) & 0xffff);
+                Point pos = this.PointToClient(new Point(screenX, screenY));
+                int w = this.ClientSize.Width;
+                int h = this.ClientSize.Height;
+
+                if (pos.X >= w - 18 && pos.Y >= h - 18)
+                {
+                    m.Result = (IntPtr)HTBOTTOMRIGHT;
+                    return;
+                }
+                if (pos.X <= 6 && pos.Y >= h - 12)
+                {
+                    m.Result = (IntPtr)HTBOTTOMLEFT;
+                    return;
+                }
+                if (pos.Y >= h - 6)
+                {
+                    m.Result = (IntPtr)HTBOTTOM;
+                    return;
+                }
+                if (pos.X <= 6)
+                {
+                    m.Result = (IntPtr)HTLEFT;
+                    return;
+                }
+                if (pos.X >= w - 6 && pos.Y > (_topBar != null ? _topBar.Height : 42))
+                {
+                    m.Result = (IntPtr)HTRIGHT;
+                    return;
+                }
+            }
+            base.WndProc(ref m);
+        }
+
+        private SettingsUiSnapshot CaptureUiSnapshot()
+        {
+            if (_tgSpacebar == null || _ddThemeMode == null) return null;
+            SettingsUiSnapshot s = new SettingsUiSnapshot();
+            s.Spacebar = _tgSpacebar.Checked;
+            s.Thumbs = _tgThumbs.Checked;
+            s.Startup = _tgStartup.Checked;
+            s.SilentStart = _tgSilentStart.Checked;
+            s.AI = _tgAI.Checked;
+            s.PSD = _tgPSD.Checked;
+            s.PDF = _tgPDF.Checked;
+            s.Dimension = _tgDimension.Checked;
+            s.Word = _tgWord.Checked;
+            s.Images = _tgImages.Checked;
+            s.CrispZoom = _tgCrispZoom.Checked;
+            s.FadeIn = _tgFadeIn.Checked;
+            s.LiveText = _tgLiveText.Checked;
+            s.AutoOcr = _tgAutoOcr.Checked;
+            s.TopMost = _tgTopMost.Checked;
+            s.KeyNav = _tgKeyNav.Checked;
+            s.CloseBlur = _tgCloseBlur.Checked;
+            s.RememberSize = _tgRememberSize.Checked;
+            s.Cache = _tgCache.Checked;
+
+            s.ThemeMode = _ddThemeMode.SelectedIndex;
+            s.OcrLang = _ddOcrLang.SelectedIndex;
+            s.TranslateTarget = _ddTranslateTarget.SelectedIndex;
+            s.PreviewBox = _ddPreviewBox.SelectedIndex;
+            s.JpegQ = _ddJpegQ.SelectedIndex;
+            s.BgMode = _ddBgMode.SelectedIndex;
+            s.ThumbBox = _ddThumbBox.SelectedIndex;
+            s.MaxFileMB = _ddMaxFileMB.SelectedIndex;
+            s.Concurrent = _ddConcurrent.SelectedIndex;
+            s.CacheMaxMB = _ddCacheMaxMB.SelectedIndex;
+            return s;
+        }
+
+        private void ApplyUiSnapshot(SettingsUiSnapshot s)
+        {
+            if (s == null || _tgSpacebar == null) return;
+            _tgSpacebar.Checked = s.Spacebar;
+            _tgThumbs.Checked = s.Thumbs;
+            _tgStartup.Checked = s.Startup;
+            _tgSilentStart.Checked = s.SilentStart;
+            _tgAI.Checked = s.AI;
+            _tgPSD.Checked = s.PSD;
+            _tgPDF.Checked = s.PDF;
+            _tgDimension.Checked = s.Dimension;
+            _tgWord.Checked = s.Word;
+            _tgImages.Checked = s.Images;
+            _tgCrispZoom.Checked = s.CrispZoom;
+            _tgFadeIn.Checked = s.FadeIn;
+            _tgLiveText.Checked = s.LiveText;
+            _tgAutoOcr.Checked = s.AutoOcr;
+            _tgTopMost.Checked = s.TopMost;
+            _tgKeyNav.Checked = s.KeyNav;
+            _tgCloseBlur.Checked = s.CloseBlur;
+            _tgRememberSize.Checked = s.RememberSize;
+            _tgCache.Checked = s.Cache;
+
+            _ddThemeMode.SelectedIndex = s.ThemeMode;
+            _ddOcrLang.SelectedIndex = s.OcrLang;
+            _ddTranslateTarget.SelectedIndex = s.TranslateTarget;
+            _ddPreviewBox.SelectedIndex = s.PreviewBox;
+            _ddJpegQ.SelectedIndex = s.JpegQ;
+            _ddBgMode.SelectedIndex = s.BgMode;
+            _ddThumbBox.SelectedIndex = s.ThumbBox;
+            _ddMaxFileMB.SelectedIndex = s.MaxFileMB;
+            _ddConcurrent.SelectedIndex = s.Concurrent;
+            _ddCacheMaxMB.SelectedIndex = s.CacheMaxMB;
+            RefreshDashboardStats();
+        }
+
+        private void GetPageMetrics(out int padX, out int cardW)
+        {
+            int hostW = (_pageHost != null && _pageHost.ClientSize.Width > 0)
+                ? _pageHost.ClientSize.Width
+                : Math.Max(460, this.ClientSize.Width - (_sidebar != null ? _sidebar.Width : 216) - 2);
+            int hostH = (_pageHost != null && _pageHost.ClientSize.Height > 0)
+                ? _pageHost.ClientSize.Height
+                : Math.Max(320, this.ClientSize.Height - 104);
+            bool likelyScrolls = (hostH < 540);
+            int scrollReserve = likelyScrolls ? (SystemInformation.VerticalScrollBarWidth + 4) : 0;
+            padX = (hostW >= 620) ? 22 : 14;
+            cardW = Math.Max(410, Math.Min(680, hostW - padX * 2 - scrollReserve));
+        }
+
+        private void ApplyResponsiveLayout(bool forceRebuildPages, bool preserveState)
+        {
+            if (_sidebar == null || _footer == null || _pageHost == null || _isRebuildingPages) return;
+
+            int w = this.ClientSize.Width;
+            int h = this.ClientSize.Height;
+            bool compactH = (h < 520);
+            int sidebarW = (w >= 850) ? 216 : ((w >= 720) ? 186 : 162);
+
+            _sidebar.SuspendLayout();
+            _sidebar.Width = sidebarW;
+            int logoSz = (compactH || sidebarW < 190) ? 44 : 56;
+            int logoY = compactH ? 14 : 22;
+            _sideLogo.Size = new Size(logoSz, logoSz);
+            _sideLogo.Location = new Point((sidebarW - logoSz) / 2, logoY);
+
+            int titleY = logoY + logoSz + (compactH ? 6 : 8);
+            _brandTitle.Location = new Point(6, titleY);
+            _brandTitle.Size = new Size(sidebarW - 12, 22);
+            _brandVer.Location = new Point(6, titleY + 22);
+            _brandVer.Size = new Size(sidebarW - 12, 16);
+
+            int pillW = Math.Min(120, sidebarW - 24);
+            int pillY = titleY + 44;
+            _sideStatusPill.Location = new Point((sidebarW - pillW) / 2, pillY);
+            _sideStatusPill.Size = new Size(pillW, 24);
+
+            int navY = pillY + (compactH ? 34 : 46);
+            int navH = compactH ? 40 : 46;
+            int navStep = compactH ? 44 : 52;
+            int navX = (sidebarW < 190) ? 8 : 12;
+            int navW = sidebarW - navX * 2;
+            SidebarNavItem[] navs = new SidebarNavItem[] { _navDash, _navFormats, _navViewer, _navSystemAbout };
+            for (int i = 0; i < navs.Length; i++)
+            {
+                navs[i].Location = new Point(navX, navY + i * navStep);
+                navs[i].Size = new Size(navW, navH);
+            }
+            _sidebar.ResumeLayout(true);
+
+            _topBar.Height = compactH ? 36 : 42;
+            _footer.Height = compactH ? 52 : 60;
+            LayoutFooterControls();
+
+            int padX, cardW;
+            GetPageMetrics(out padX, out cardW);
+            if (forceRebuildPages || Math.Abs(cardW - _lastBuiltCardWidth) >= 12)
+            {
+                _isRebuildingPages = true;
+                try
+                {
+                    SettingsUiSnapshot snap = preserveState ? CaptureUiSnapshot() : null;
+                    RebuildAllPages();
+                    if (snap != null) ApplyUiSnapshot(snap);
+                    SwitchTab(_activeTabIdx);
+                }
+                finally
+                {
+                    _isRebuildingPages = false;
+                }
+            }
+            _footer.Invalidate();
+        }
+
+        private void LayoutFooterControls()
+        {
+            if (_footer == null || _btnSave == null || _btnReset == null || _toastLabel == null) return;
+            int fw = _footer.ClientSize.Width;
+            int fh = _footer.ClientSize.Height;
+            bool compactFooter = (fw < 540);
+            int btnH = (fh < 54) ? 32 : 36;
+            int btnY = (fh - btnH) / 2;
+
+            _btnSave.Text = compactFooter ? "ENREGISTRER" : "ENREGISTRER & APPLIQUER";
+            _btnSave.Size = new Size(compactFooter ? 118 : 162, btnH);
+            _btnReset.Size = new Size(compactFooter ? 92 : 106, btnH);
+
+            int rightPad = 20;
+            _btnSave.Location = new Point(Math.Max(8, fw - _btnSave.Width - rightPad), btnY);
+            _btnReset.Location = new Point(Math.Max(8, _btnSave.Left - _btnReset.Width - 8), btnY);
+
+            int toastW = _btnReset.Left - 26;
+            _toastLabel.Location = new Point(16, (fh - 20) / 2);
+            _toastLabel.Size = new Size(Math.Max(0, toastW), 20);
+            _toastLabel.Visible = (toastW >= 80);
         }
 
         private void BuildLayout()
         {
             // --- SIDEBAR GAUCHE EPUREE ---
-            _sidebar = new Panel { Dock = DockStyle.Left, Width = 216, BackColor = AppBrand.BgSidebar };
+            _sidebar = new Panel { Dock = DockStyle.Left, Width = 216, BackColor = AppBrand.BgSidebar, AutoScroll = true };
             _sidebar.MouseDown += DragWindow;
             _sidebar.Paint += (s, e) =>
             {
@@ -4502,7 +5315,7 @@ namespace PhoenixVision
                     e.Graphics.DrawLine(penSide, _sidebar.Width - 1, 0, _sidebar.Width - 1, _sidebar.Height);
             };
 
-            PictureBox logo = new PictureBox
+            _sideLogo = new PictureBox
             {
                 Image = AppBrand.GetLogoImage(),
                 SizeMode = PictureBoxSizeMode.Zoom,
@@ -4510,20 +5323,20 @@ namespace PhoenixVision
                 Location = new Point(80, 22),
                 BackColor = Color.Transparent
             };
-            logo.MouseDown += DragWindow;
+            _sideLogo.MouseDown += DragWindow;
 
             _brandTitle = new Label
             {
                 Text = "PHOENIX VISION",
                 ForeColor = AppBrand.TextPrimary,
-                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 11.2f, FontStyle.Bold),
                 Location = new Point(10, 86),
                 Size = new Size(196, 24),
                 TextAlign = ContentAlignment.MiddleCenter
             };
             _brandTitle.MouseDown += DragWindow;
 
-            Label brandVer = new Label
+            _brandVer = new Label
             {
                 Text = "VERSION " + AppBrand.Version,
                 ForeColor = AppBrand.Crimson,
@@ -4532,7 +5345,7 @@ namespace PhoenixVision
                 Size = new Size(196, 16),
                 TextAlign = ContentAlignment.MiddleCenter
             };
-            brandVer.MouseDown += DragWindow;
+            _brandVer.MouseDown += DragWindow;
 
             _sideStatusPill = new Label
             {
@@ -4563,9 +5376,9 @@ namespace PhoenixVision
             _navSystemAbout.Location = new Point(12, 342);
             _navSystemAbout.Click += (s, e) => SwitchTab(3);
 
-            _sidebar.Controls.Add(logo);
+            _sidebar.Controls.Add(_sideLogo);
             _sidebar.Controls.Add(_brandTitle);
-            _sidebar.Controls.Add(brandVer);
+            _sidebar.Controls.Add(_brandVer);
             _sidebar.Controls.Add(_sideStatusPill);
             _sidebar.Controls.Add(_navDash);
             _sidebar.Controls.Add(_navFormats);
@@ -4625,10 +5438,32 @@ namespace PhoenixVision
             Panel accentStrip = new Panel { Dock = DockStyle.Top, Height = 2, BackColor = AppBrand.Crimson };
 
             _footer = new Panel { Dock = DockStyle.Bottom, Height = 60, BackColor = AppBrand.BgHeader };
+            _footer.Resize += (s, e) => LayoutFooterControls();
+            _footer.MouseMove += (s, e) =>
+            {
+                bool inGrip = e.X >= _footer.Width - 18 && e.Y >= _footer.Height - 18;
+                _footer.Cursor = inGrip ? Cursors.SizeNWSE : Cursors.Default;
+            };
+            _footer.MouseDown += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left && e.X >= _footer.Width - 18 && e.Y >= _footer.Height - 18)
+                {
+                    ReleaseCapture();
+                    SendMessage(this.Handle, WM_NCLBUTTONDOWN, HTBOTTOMRIGHT, 0);
+                }
+            };
             _footer.Paint += (s, e) =>
             {
                 using (Pen penFoot = new Pen(AppBrand.BorderHairline, 1))
                     e.Graphics.DrawLine(penFoot, 0, 0, _footer.Width, 0);
+
+                using (Pen penGrip = new Pen(AppBrand.TextMuted, 1.3f))
+                {
+                    int w = _footer.Width;
+                    int h = _footer.Height;
+                    e.Graphics.DrawLine(penGrip, w - 12, h - 3, w - 3, h - 12);
+                    e.Graphics.DrawLine(penGrip, w - 8, h - 3, w - 3, h - 8);
+                }
             };
 
             _toastLabel = new Label
@@ -4636,42 +5471,43 @@ namespace PhoenixVision
                 Text = "Pret — Selectionnez un fichier et appuyez sur ESPACE.",
                 ForeColor = AppBrand.TextMuted,
                 Font = new Font("Segoe UI", 8.3f, FontStyle.Regular),
-                Location = new Point(18, 20),
-                Size = new Size(360, 22)
+                Location = new Point(16, 20),
+                Size = new Size(340, 20),
+                AutoEllipsis = true
             };
 
-            PhoenixButton btnReset = new PhoenixButton
+            _btnReset = new PhoenixButton
             {
                 Text = "Reinitialiser",
                 Location = new Point(388, 12),
                 Size = new Size(106, 36),
                 IsPrimary = false
             };
-            btnReset.Click += (s, e) =>
+            _btnReset.Click += (s, e) =>
             {
                 Program.Config = new PhoenixConfig();
                 Program.Config.Save(Application.ExecutablePath);
+                Program.ResetPreviewWindowSize();
                 Program.ApplyThemeEverywhere();
                 ReloadFromConfig();
                 ShowToast("Parametres par defaut restaures.", AppBrand.AmberWarn);
             };
 
-            PhoenixButton btnSave = new PhoenixButton
+            _btnSave = new PhoenixButton
             {
                 Text = "ENREGISTRER & APPLIQUER",
                 Location = new Point(504, 12),
                 Size = new Size(162, 36),
                 IsPrimary = true
             };
-            btnSave.Font = new Font("Segoe UI", 8.4f, FontStyle.Bold);
-            btnSave.Click += (s, e) => SaveCurrentSettings(true);
+            _btnSave.Font = new Font("Segoe UI", 8.4f, FontStyle.Bold);
+            _btnSave.Click += (s, e) => SaveCurrentSettings(true);
 
             _footer.Controls.Add(_toastLabel);
-            _footer.Controls.Add(btnReset);
-            _footer.Controls.Add(btnSave);
+            _footer.Controls.Add(_btnReset);
+            _footer.Controls.Add(_btnSave);
 
             _pageHost = new Panel { Dock = DockStyle.Fill, BackColor = AppBrand.BgWindow };
-            RebuildAllPages();
 
             _rightArea.Controls.Add(_pageHost);
             _rightArea.Controls.Add(accentStrip);
@@ -4682,18 +5518,42 @@ namespace PhoenixVision
             _root.Controls.Add(_sidebar);
         }
 
+        private Panel CreateScrollablePage()
+        {
+            return new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = AppBrand.BgWindow,
+                AutoScroll = true,
+                AutoScrollMargin = new Size(0, 14)
+            };
+        }
+
         private void RebuildAllPages()
         {
+            int padX, cardW;
+            GetPageMetrics(out padX, out cardW);
+            _lastBuiltCardWidth = cardW;
+
+            Control[] oldPages = new Control[_pageHost.Controls.Count];
+            _pageHost.Controls.CopyTo(oldPages, 0);
+
+            _pageHost.SuspendLayout();
             _pageHost.Controls.Clear();
-            _pageDash = BuildDashboardPage();
-            _pageFormats = BuildFormatsPage();
-            _pageViewer = BuildViewerPage();
-            _pageSystemAbout = BuildSystemAndAboutPage();
+            for (int i = 0; i < oldPages.Length; i++)
+            {
+                try { oldPages[i].Dispose(); } catch { }
+            }
+            _pageDash = BuildDashboardPage(padX, cardW);
+            _pageFormats = BuildFormatsPage(padX, cardW);
+            _pageViewer = BuildViewerPage(padX, cardW);
+            _pageSystemAbout = BuildSystemAndAboutPage(padX, cardW);
 
             _pageHost.Controls.Add(_pageDash);
             _pageHost.Controls.Add(_pageFormats);
             _pageHost.Controls.Add(_pageViewer);
             _pageHost.Controls.Add(_pageSystemAbout);
+            _pageHost.ResumeLayout(true);
         }
 
         public void ApplyTheme()
@@ -4725,23 +5585,35 @@ namespace PhoenixVision
             this.Invalidate(true);
         }
 
-        private Panel BuildDashboardPage()
+        private Panel BuildDashboardPage(int padX, int cardW)
         {
-            Panel page = new Panel { Dock = DockStyle.Fill, BackColor = AppBrand.BgWindow };
-            AddPageHeader(page, "Tableau de bord", "Apercu instantane, OCR Arabe/Multilingue, traduction sur image/PDF et vignettes.");
+            Panel page = CreateScrollablePage();
+            AddPageHeader(page, "Tableau de bord", "Apercu instantane, OCR Arabe/Multilingue, traduction sur image/PDF et vignettes.", padX, cardW);
 
-            _kpiSpaceVal = CreateKpiCard(page, "APERCU ESPACE", "ACTIF", 22, 72, 304, 88);
-            _kpiThumbsVal = CreateKpiCard(page, "VIGNETTES EXPLORATEUR", "ENREGISTREES", 342, 72, 304, 88);
-            _kpiCacheVal = CreateKpiCard(page, "CACHE DISQUE UNIFIE", "0 fichier", 22, 174, 304, 88);
-            _kpiEnginesVal = CreateKpiCard(page, "MOTEURS & LANGUES", "Verification...", 342, 174, 304, 88);
+            int gap = 14;
+            int kpiW = (cardW - gap) / 2;
+            int col2X = padX + kpiW + gap;
+            _kpiSpaceVal = CreateKpiCard(page, "APERCU ESPACE", "ACTIF", padX, 72, kpiW, 88);
+            _kpiThumbsVal = CreateKpiCard(page, "VIGNETTES EXPLORATEUR", "ENREGISTREES", col2X, 72, cardW - kpiW - gap, 88);
+            _kpiCacheVal = CreateKpiCard(page, "CACHE DISQUE UNIFIE", "0 fichier", padX, 174, kpiW, 88);
+            _kpiEnginesVal = CreateKpiCard(page, "MOTEURS & LANGUES", "Verification...", col2X, 174, cardW - kpiW - gap, 88);
 
-            Panel cardQuick = CreateCard("ACTIONS RAPIDES", 22, 278, 624, 238);
+            bool twoRowsBtns = (cardW < 540);
+            int quickH = twoRowsBtns ? 278 : 238;
+            Panel cardQuick = CreateCard("ACTIONS RAPIDES", padX, 278, cardW, quickH);
+
+            int innerW = cardW - 32;
+            int btnGap = 8;
+            int bW = twoRowsBtns ? ((innerW - btnGap) / 2) : ((innerW - btnGap * 3) / 4);
+            int bH = twoRowsBtns ? 34 : 38;
+            Font btnFont = new Font("Segoe UI", cardW < 580 ? 8.1f : 8.6f, FontStyle.Bold);
 
             PhoenixButton bTest = new PhoenixButton
             {
                 Text = "Tester un apercu...",
-                Location = new Point(16, 42),
-                Size = new Size(144, 38),
+                Location = new Point(16, 40),
+                Size = new Size(bW, bH),
+                Font = btnFont,
                 IsPrimary = true
             };
             bTest.Click += (s, e) => Program.PickAndPreviewFile();
@@ -4749,8 +5621,9 @@ namespace PhoenixVision
             PhoenixButton bRepair = new PhoenixButton
             {
                 Text = "Reparer Vignettes",
-                Location = new Point(170, 42),
-                Size = new Size(144, 38),
+                Location = new Point(16 + bW + btnGap, 40),
+                Size = new Size(bW, bH),
+                Font = btnFont,
                 IsPrimary = false
             };
             bRepair.Click += (s, e) => { SaveCurrentSettings(false); RunElevatedThumbnailRepair(); };
@@ -4758,8 +5631,9 @@ namespace PhoenixVision
             PhoenixButton bArabicPack = new PhoenixButton
             {
                 Text = "Pack OCR Arabe",
-                Location = new Point(324, 42),
-                Size = new Size(140, 38),
+                Location = twoRowsBtns ? new Point(16, 40 + bH + 8) : new Point(16 + (bW + btnGap) * 2, 40),
+                Size = new Size(bW, bH),
+                Font = btnFont,
                 IsPrimary = false
             };
             bArabicPack.Click += (s, e) => RunElevatedArabicOcrInstall();
@@ -4767,8 +5641,9 @@ namespace PhoenixVision
             PhoenixButton bClear = new PhoenixButton
             {
                 Text = "Vider le cache",
-                Location = new Point(474, 42),
-                Size = new Size(134, 38),
+                Location = twoRowsBtns ? new Point(16 + bW + btnGap, 40 + bH + 8) : new Point(16 + (bW + btnGap) * 3, 40),
+                Size = new Size(twoRowsBtns ? bW : (innerW - (bW + btnGap) * 3), bH),
+                Font = btnFont,
                 IsPrimary = false
             };
             bClear.Click += (s, e) =>
@@ -4778,17 +5653,18 @@ namespace PhoenixVision
                 ShowToast(n + " fichier(s) supprime(s) du cache.", AppBrand.GreenOk);
             };
 
+            int shortcutsY = twoRowsBtns ? (40 + bH * 2 + 18) : 92;
             Label shortcuts = new Label
             {
                 Text = "Raccourcis clavier dans la visionneuse :\n" +
-                       "• Espace / Echap : Fermer          • ← / → : Fichier precedent / suivant          • PgUp / PgDn : Page AI/PDF\n" +
+                       "• Espace / Echap : Fermer   • ← / → : Fichier precedent / suivant   • PgUp / PgDn : Page AI/PDF\n" +
                        "• Y ou Traduire : Traduit le texte directement sur l'image ou le PDF (clic de nouveau = Original)\n" +
-                       "• T ou Texte : Selectionner du texte (Arabe RTL, Francais, Anglais)               • Ctrl+C : Copier texte ou image\n" +
-                       "• R : Pivoter 90°      • B : Fond (Auto / Damier / Sombre / Clair)      • F : Plein ecran",
+                       "• T ou Texte : Selectionner du texte (Arabe RTL, Francais, Anglais)   • Ctrl+C : Copier texte ou image\n" +
+                       "• R : Pivoter 90°   • B : Fond (Auto / Damier / Sombre / Clair)   • F : Plein ecran",
                 ForeColor = AppBrand.TextMuted,
-                Font = new Font("Segoe UI", 8.1f),
-                Location = new Point(16, 94),
-                Size = new Size(592, 128)
+                Font = new Font("Segoe UI", 8.0f),
+                Location = new Point(16, shortcutsY),
+                Size = new Size(innerW, quickH - shortcutsY - 10)
             };
 
             cardQuick.Controls.Add(bTest);
@@ -4801,12 +5677,12 @@ namespace PhoenixVision
             return page;
         }
 
-        private Panel BuildFormatsPage()
+        private Panel BuildFormatsPage(int padX, int cardW)
         {
-            Panel page = new Panel { Dock = DockStyle.Fill, BackColor = AppBrand.BgWindow };
-            AddPageHeader(page, "Formats & Vignettes Explorateur", "Activez les formats pris en charge et le cache des miniatures Windows.");
+            Panel page = CreateScrollablePage();
+            AddPageHeader(page, "Formats & Vignettes Explorateur", "Activez les formats pris en charge et le cache des miniatures Windows.", padX, cardW);
 
-            Panel cardFmt = CreateCard("EXTENSIONS PRISES EN CHARGE", 22, 72, 624, 224);
+            Panel cardFmt = CreateCard("EXTENSIONS PRISES EN CHARGE", padX, 72, cardW, 224);
             _tgAI = AddToggleRow(cardFmt, "Adobe Illustrator & Vectoriel (.ai, .eps, .svg)", 38);
             _tgPSD = AddToggleRow(cardFmt, "Adobe Photoshop (.psd, .psb)", 68);
             _tgPDF = AddToggleRow(cardFmt, "Documents PDF (.pdf — multi-pages, OCR & traduction)", 98);
@@ -4814,67 +5690,147 @@ namespace PhoenixVision
             _tgWord = AddToggleRow(cardFmt, "Microsoft Word (.docx, .docm — vignettes & aperçus)", 158);
             _tgImages = AddToggleRow(cardFmt, "Images classiques (.jpg, .png, .tif, .webp, .bmp, .gif)", 188);
 
-            Panel cardTh = CreateCard("VIGNETTES WINDOWS EXPLORER (AVEC CACHE DISQUE)", 22, 310, 624, 178);
+            bool twoCols = (cardW >= 530);
+            int cardThH = twoCols ? 178 : 238;
+            Panel cardTh = CreateCard("VIGNETTES WINDOWS EXPLORER (AVEC CACHE DISQUE)", padX, 310, cardW, cardThH);
             _tgThumbs = AddToggleRow(cardTh, "Activer les miniatures dans l'Explorateur Windows", 40);
 
-            _ddThumbBox = AddDropdownRow(cardTh, "Resolution vignette :", 82, 18, 286, new string[] { "Rapide (256 px)", "Net (384 px)" });
-            _ddMaxFileMB = AddDropdownRow(cardTh, "Taille max fichier :", 124, 18, 286, new string[] { "200 Mo", "500 Mo", "1000 Mo (1 Go)", "Illimite" });
-            _ddConcurrent = AddDropdownRow(cardTh, "Rendus simultanes :", 82, 322, 286, new string[] { "2 (Tres leger)", "3 (Equilibre)", "4 (Rapide)" });
-
-            Label noteTh = new Label
+            if (twoCols)
             {
-                Text = "Les vignettes calculees sont mises en cache pour un defilement instantane.",
-                ForeColor = AppBrand.TextMuted,
-                Font = new Font("Segoe UI", 8f),
-                Location = new Point(322, 128),
-                Size = new Size(286, 34)
-            };
-            cardTh.Controls.Add(noteTh);
+                int colW = (cardW - 48) / 2;
+                int col2X = 16 + colW + 16;
+                _ddThumbBox = AddDropdownRow(cardTh, "Resolution vignette :", 82, 16, colW, new string[] { "Rapide (256 px)", "Net (384 px)" });
+                _ddMaxFileMB = AddDropdownRow(cardTh, "Taille max fichier :", 124, 16, colW, new string[] { "200 Mo", "500 Mo", "1000 Mo (1 Go)", "Illimite" });
+                _ddConcurrent = AddDropdownRow(cardTh, "Rendus simultanes :", 82, col2X, cardW - col2X - 16, new string[] { "2 (Tres leger)", "3 (Equilibre)", "4 (Rapide)" });
+
+                Label noteTh = new Label
+                {
+                    Text = "Les vignettes calculees sont mises en cache pour un defilement instantane.",
+                    ForeColor = AppBrand.TextMuted,
+                    Font = new Font("Segoe UI", 8f),
+                    Location = new Point(col2X, 126),
+                    Size = new Size(cardW - col2X - 16, 38)
+                };
+                cardTh.Controls.Add(noteTh);
+            }
+            else
+            {
+                int fullW = cardW - 32;
+                _ddThumbBox = AddDropdownRow(cardTh, "Resolution vignette :", 78, 16, fullW, new string[] { "Rapide (256 px)", "Net (384 px)" });
+                _ddMaxFileMB = AddDropdownRow(cardTh, "Taille max fichier :", 114, 16, fullW, new string[] { "200 Mo", "500 Mo", "1000 Mo (1 Go)", "Illimite" });
+                _ddConcurrent = AddDropdownRow(cardTh, "Rendus simultanes :", 150, 16, fullW, new string[] { "2 (Tres leger)", "3 (Equilibre)", "4 (Rapide)" });
+
+                Label noteTh = new Label
+                {
+                    Text = "Les vignettes calculees sont mises en cache pour un defilement instantane.",
+                    ForeColor = AppBrand.TextMuted,
+                    Font = new Font("Segoe UI", 8f),
+                    Location = new Point(16, 188),
+                    Size = new Size(fullW, 36)
+                };
+                cardTh.Controls.Add(noteTh);
+            }
 
             page.Controls.Add(cardFmt);
             page.Controls.Add(cardTh);
             return page;
         }
 
-        private Panel BuildViewerPage()
+        private Panel BuildViewerPage(int padX, int cardW)
         {
-            Panel page = new Panel { Dock = DockStyle.Fill, BackColor = AppBrand.BgWindow };
-            AddPageHeader(page, "Apercu, Theme & Traduction", "Synchronisation theme Windows, rendu vectoriel borne, OCR Arabe et traduction.");
+            Panel page = CreateScrollablePage();
+            AddPageHeader(page, "Apercu, Theme & Traduction", "Synchronisation theme Windows, rendu vectoriel borne, OCR Arabe et traduction.", padX, cardW);
 
-            Panel cardTheme = CreateCard("THEME WINDOWS & FLUIDITE", 22, 70, 624, 128);
-            _ddThemeMode = AddDropdownRow(cardTheme, "Theme fenetre :", 34, 14, 312, new string[] { "Auto (Theme Windows)", "Sombre Obsidian", "Clair Windows" });
-            _ddBgMode = AddDropdownRow(cardTheme, "Fond toile :", 34, 346, 262, new string[] { "Auto Theme", "Damier", "Sombre", "Clair" });
+            int curY = 70;
+            bool themeTwoCols = (cardW >= 530);
+            int cardThemeH = themeTwoCols ? 128 : 164;
+            Panel cardTheme = CreateCard("THEME WINDOWS & FLUIDITE", padX, curY, cardW, cardThemeH);
+            if (themeTwoCols)
+            {
+                int w1 = (cardW - 44) * 54 / 100;
+                int x2 = 14 + w1 + 16;
+                _ddThemeMode = AddDropdownRow(cardTheme, "Theme fenetre :", 34, 14, w1, new string[] { "Auto (Theme Windows)", "Sombre Obsidian", "Clair Windows" });
+                _ddBgMode = AddDropdownRow(cardTheme, "Fond toile :", 34, x2, cardW - x2 - 14, new string[] { "Auto Theme", "Damier", "Sombre", "Clair" });
+                _tgFadeIn = AddToggleRow(cardTheme, "Animation fluide a l'ouverture (Fade-in)", 68);
+                _tgRememberSize = AddToggleRow(cardTheme, "Memoriser la taille de la fenetre redimensionnee", 96);
+            }
+            else
+            {
+                int fullW = cardW - 28;
+                _ddThemeMode = AddDropdownRow(cardTheme, "Theme fenetre :", 34, 14, fullW, new string[] { "Auto (Theme Windows)", "Sombre Obsidian", "Clair Windows" });
+                _ddBgMode = AddDropdownRow(cardTheme, "Fond toile :", 68, 14, fullW, new string[] { "Auto Theme", "Damier", "Sombre", "Clair" });
+                _tgFadeIn = AddToggleRow(cardTheme, "Animation fluide a l'ouverture (Fade-in)", 104);
+                _tgRememberSize = AddToggleRow(cardTheme, "Memoriser la taille de la fenetre redimensionnee", 132);
+            }
+            curY += cardThemeH + 10;
 
-            _tgFadeIn = AddToggleRow(cardTheme, "Animation fluide a l'ouverture (Fade-in)", 68);
-            _tgRememberSize = AddToggleRow(cardTheme, "Memoriser la taille de la fenetre redimensionnee", 96);
-
-            Panel cardOcrTr = CreateCard("OCR ARABE / MULTILINGUE & TRADUCTION SUR IMAGE / PDF", 22, 206, 624, 174);
+            bool ocrThreeCols = (cardW >= 575);
+            bool ocrTwoCols = (!ocrThreeCols && cardW >= 460);
+            int cardOcrH = ocrThreeCols ? 174 : (ocrTwoCols ? 210 : 244);
+            Panel cardOcrTr = CreateCard("OCR ARABE / MULTILINGUE & TRADUCTION SUR IMAGE / PDF", padX, curY, cardW, cardOcrH);
             _tgCrispZoom = AddToggleRow(cardOcrTr, "Affinage vectoriel net au zoom (2600px max, leger en RAM)", 34);
             _tgLiveText = AddToggleRow(cardOcrTr, "Activer Live Text & Traduction sur image/PDF (touche Y / Texte)", 64);
             _tgAutoOcr = AddToggleRow(cardOcrTr, "Detection texte automatique a l'ouverture (desactive = 0 charge)", 94);
 
-            _ddOcrLang = AddDropdownRow(cardOcrTr, "Langue OCR :", 130, 14, 210, new string[] { "Auto (FR/EN + Arabe)", "Arabe (ar)", "Francais (fr)", "Anglais (en)" });
-            _ddTranslateTarget = AddDropdownRow(cardOcrTr, "Traduire vers :", 130, 232, 196, new string[] { "Francais (FR)", "Arabe (AR)", "Anglais (EN)", "Espagnol (ES)", "Allemand (DE)", "Turc (TR)" });
-            _ddPreviewBox = AddDropdownRow(cardOcrTr, "Cadre :", 130, 436, 174, new string[] { "1280 px", "1600 px", "2048 px" });
+            if (ocrThreeCols)
+            {
+                int avail = cardW - 44;
+                int w1 = avail * 37 / 100;
+                int w2 = avail * 35 / 100;
+                int w3 = avail - w1 - w2;
+                int x1 = 14;
+                int x2 = x1 + w1 + 8;
+                int x3 = x2 + w2 + 8;
+                _ddOcrLang = AddDropdownRow(cardOcrTr, "Langue OCR :", 130, x1, w1, new string[] { "Auto (FR/EN + Arabe)", "Arabe (ar)", "Francais (fr)", "Anglais (en)" });
+                _ddTranslateTarget = AddDropdownRow(cardOcrTr, "Traduire vers :", 130, x2, w2, new string[] { "Francais (FR)", "Arabe (AR)", "Anglais (EN)", "Espagnol (ES)", "Allemand (DE)", "Turc (TR)" });
+                _ddPreviewBox = AddDropdownRow(cardOcrTr, "Cadre :", 130, x3, w3, new string[] { "1280 px", "1600 px", "2048 px" });
+            }
+            else if (ocrTwoCols)
+            {
+                int colW = (cardW - 40) / 2;
+                int col2X = 14 + colW + 12;
+                _ddOcrLang = AddDropdownRow(cardOcrTr, "Langue OCR :", 130, 14, colW, new string[] { "Auto (FR/EN + Arabe)", "Arabe (ar)", "Francais (fr)", "Anglais (en)" });
+                _ddTranslateTarget = AddDropdownRow(cardOcrTr, "Traduire vers :", 130, col2X, cardW - col2X - 14, new string[] { "Francais (FR)", "Arabe (AR)", "Anglais (EN)", "Espagnol (ES)", "Allemand (DE)", "Turc (TR)" });
+                _ddPreviewBox = AddDropdownRow(cardOcrTr, "Cadre apercu :", 166, 14, colW, new string[] { "1280 px", "1600 px", "2048 px" });
+            }
+            else
+            {
+                int fullW = cardW - 28;
+                _ddOcrLang = AddDropdownRow(cardOcrTr, "Langue OCR :", 130, 14, fullW, new string[] { "Auto (FR/EN + Arabe)", "Arabe (ar)", "Francais (fr)", "Anglais (en)" });
+                _ddTranslateTarget = AddDropdownRow(cardOcrTr, "Traduire vers :", 166, 14, fullW, new string[] { "Francais (FR)", "Arabe (AR)", "Anglais (EN)", "Espagnol (ES)", "Allemand (DE)", "Turc (TR)" });
+                _ddPreviewBox = AddDropdownRow(cardOcrTr, "Cadre apercu :", 202, 14, fullW, new string[] { "1280 px", "1600 px", "2048 px" });
+            }
+            curY += cardOcrH + 10;
 
-            Panel cardBeh = CreateCard("NAVIGATION & COMPRESSION JPEG", 22, 388, 624, 134);
+            bool compactBeh = (cardW < 605);
+            int cardBehH = compactBeh ? 186 : 134;
+            Panel cardBeh = CreateCard("NAVIGATION & COMPRESSION JPEG", padX, curY, cardW, cardBehH);
             _tgSpacebar = AddToggleRow(cardBeh, "Activer l'apercu instantane a la Barre d'Espace", 32);
             _tgTopMost = AddToggleRow(cardBeh, "Garder la fenetre au premier plan (TopMost)", 60);
 
-            Label lNav = new Label { Text = "Fleches dossier & Multi-pages", ForeColor = AppBrand.TextPrimary, Font = new Font("Segoe UI", 8.6f), Location = new Point(14, 94), Size = new Size(196, 20), Cursor = Cursors.Hand };
-            _tgKeyNav = new PhoenixToggle { Location = new Point(216, 92) };
-            lNav.Click += (s, e) => { _tgKeyNav.Checked = !_tgKeyNav.Checked; };
+            if (!compactBeh)
+            {
+                Label lNav = new Label { Text = "Fleches dossier & Multi-pages", ForeColor = AppBrand.TextPrimary, Font = new Font("Segoe UI", 8.6f), Location = new Point(14, 94), Size = new Size(196, 20), Cursor = Cursors.Hand };
+                _tgKeyNav = new PhoenixToggle { Location = new Point(216, 92) };
+                lNav.Click += (s, e) => { _tgKeyNav.Checked = !_tgKeyNav.Checked; };
 
-            Label lBlur = new Label { Text = "Fermer au clic exterieur", ForeColor = AppBrand.TextPrimary, Font = new Font("Segoe UI", 8.6f), Location = new Point(278, 94), Size = new Size(150, 20), Cursor = Cursors.Hand };
-            _tgCloseBlur = new PhoenixToggle { Location = new Point(432, 92) };
-            lBlur.Click += (s, e) => { _tgCloseBlur.Checked = !_tgCloseBlur.Checked; };
+                Label lBlur = new Label { Text = "Fermer au clic exterieur", ForeColor = AppBrand.TextPrimary, Font = new Font("Segoe UI", 8.6f), Location = new Point(278, 94), Size = new Size(150, 20), Cursor = Cursors.Hand };
+                _tgCloseBlur = new PhoenixToggle { Location = new Point(432, 92) };
+                lBlur.Click += (s, e) => { _tgCloseBlur.Checked = !_tgCloseBlur.Checked; };
 
-            _ddJpegQ = AddDropdownRow(cardBeh, "JPEG :", 90, 488, 124, new string[] { "Q78", "Q86", "Q92" });
+                _ddJpegQ = AddDropdownRow(cardBeh, "JPEG :", 90, Math.Max(486, cardW - 138), 124, new string[] { "Q78", "Q86", "Q92" });
 
-            cardBeh.Controls.Add(lNav);
-            cardBeh.Controls.Add(_tgKeyNav);
-            cardBeh.Controls.Add(lBlur);
-            cardBeh.Controls.Add(_tgCloseBlur);
+                cardBeh.Controls.Add(lNav);
+                cardBeh.Controls.Add(_tgKeyNav);
+                cardBeh.Controls.Add(lBlur);
+                cardBeh.Controls.Add(_tgCloseBlur);
+            }
+            else
+            {
+                _tgKeyNav = AddToggleRow(cardBeh, "Fleches dossier & Multi-pages", 88);
+                _tgCloseBlur = AddToggleRow(cardBeh, "Fermer au clic exterieur", 116);
+                _ddJpegQ = AddDropdownRow(cardBeh, "Qualite JPEG :", 148, 14, Math.Min(260, cardW - 28), new string[] { "Q78", "Q86", "Q92" });
+            }
 
             page.Controls.Add(cardTheme);
             page.Controls.Add(cardOcrTr);
@@ -4882,26 +5838,37 @@ namespace PhoenixVision
             return page;
         }
 
-        private Panel BuildSystemAndAboutPage()
+        private Panel BuildSystemAndAboutPage(int padX, int cardW)
         {
-            Panel page = new Panel { Dock = DockStyle.Fill, BackColor = AppBrand.BgWindow };
-            AddPageHeader(page, "Systeme, Aide & A propos", "Demarrage, cache, diagnostic technique, verification de version et credits.");
+            Panel page = CreateScrollablePage();
+            AddPageHeader(page, "Systeme, Aide & A propos", "Demarrage, cache, diagnostic technique, verification de version et credits.", padX, cardW);
 
+            int curY = 68;
             // 1. Carte Demarrage & Cache
-            Panel cardSys = CreateCard("SYSTEME & CACHE", 22, 68, 624, 134);
+            Panel cardSys = CreateCard("SYSTEME & CACHE", padX, curY, cardW, 134);
             _tgStartup = AddToggleRow(cardSys, "Lancer automatiquement au demarrage de Windows", 32);
             _tgSilentStart = AddToggleRow(cardSys, "Demarrage silencieux (sans notification)", 62);
             _tgCache = AddToggleRow(cardSys, "Cache disque actif (apercus, vignettes, OCR & traductions)", 92);
+            curY += 144;
 
             // 2. Carte Diagnostic compacte sans bordure blanche Win32
-            Panel cardDiag = CreateCard("DIAGNOSTIC & OUTILS", 22, 210, 624, 152);
-            _ddCacheMaxMB = AddDropdownRow(cardDiag, "Limite cache :", 32, 14, 210, new string[] { "60 Mo", "120 Mo", "250 Mo", "500 Mo" });
+            bool diagSingleRow = (cardW >= 575);
+            int cardDiagH = diagSingleRow ? 152 : 190;
+            Panel cardDiag = CreateCard("DIAGNOSTIC & OUTILS", padX, curY, cardW, cardDiagH);
+            int cacheRowW = diagSingleRow ? 210 : Math.Min(260, cardW - 28);
+            _ddCacheMaxMB = AddDropdownRow(cardDiag, "Limite cache :", 32, 14, cacheRowW, new string[] { "60 Mo", "120 Mo", "250 Mo", "500 Mo" });
+
+            int diagBtnY = diagSingleRow ? 31 : 66;
+            int diagBtnX = diagSingleRow ? (14 + cacheRowW + 10) : 14;
+            int diagBtnsAvail = cardW - diagBtnX - 14;
+            int diagBtnGap = 8;
+            int diagBtnW = (diagBtnsAvail - diagBtnGap * 2) / 3;
 
             PhoenixButton btnRefDiag = new PhoenixButton
             {
                 Text = "Actualiser diag",
-                Location = new Point(236, 31),
-                Size = new Size(116, 28),
+                Location = new Point(diagBtnX, diagBtnY),
+                Size = new Size(diagBtnW, 28),
                 IsPrimary = false
             };
             btnRefDiag.Font = new Font("Segoe UI", 8f, FontStyle.Bold);
@@ -4910,8 +5877,8 @@ namespace PhoenixVision
             PhoenixButton btnCopyDiag = new PhoenixButton
             {
                 Text = "Copier rapport",
-                Location = new Point(360, 31),
-                Size = new Size(116, 28),
+                Location = new Point(diagBtnX + diagBtnW + diagBtnGap, diagBtnY),
+                Size = new Size(diagBtnW, 28),
                 IsPrimary = false
             };
             btnCopyDiag.Font = new Font("Segoe UI", 8f, FontStyle.Bold);
@@ -4928,8 +5895,8 @@ namespace PhoenixVision
             PhoenixButton btnResetHook = new PhoenixButton
             {
                 Text = "Reset Hook",
-                Location = new Point(484, 31),
-                Size = new Size(124, 28),
+                Location = new Point(diagBtnX + (diagBtnW + diagBtnGap) * 2, diagBtnY),
+                Size = new Size(diagBtnsAvail - (diagBtnW + diagBtnGap) * 2, 28),
                 IsPrimary = false
             };
             btnResetHook.Font = new Font("Segoe UI", 8f, FontStyle.Bold);
@@ -4941,10 +5908,11 @@ namespace PhoenixVision
                 ShowToast("Hook clavier Windows reinitialise.", AppBrand.GreenOk);
             };
 
+            int diagBoxY = diagSingleRow ? 66 : 102;
             Panel diagBoxFrame = new Panel
             {
-                Location = new Point(14, 66),
-                Size = new Size(596, 76),
+                Location = new Point(14, diagBoxY),
+                Size = new Size(cardW - 28, cardDiagH - diagBoxY - 10),
                 BackColor = AppBrand.IsLight ? Color.FromArgb(240, 242, 247) : Color.FromArgb(14, 14, 17),
                 Padding = new Padding(6)
             };
@@ -4971,9 +5939,10 @@ namespace PhoenixVision
             cardDiag.Controls.Add(btnCopyDiag);
             cardDiag.Controls.Add(btnResetHook);
             cardDiag.Controls.Add(diagBoxFrame);
+            curY += cardDiagH + 10;
 
             // 3. Carte A propos, Verification de version & Aide (Credits AMRANI Hani uniquement ici)
-            Panel cardAbout = CreateCard("AIDE, VERIFICATION DE VERSION & A PROPOS", 22, 370, 624, 154);
+            Panel cardAbout = CreateCard("AIDE, VERIFICATION DE VERSION & A PROPOS", padX, curY, cardW, 158);
 
             PictureBox eyePic = new PictureBox
             {
@@ -4984,22 +5953,25 @@ namespace PhoenixVision
                 BackColor = Color.Transparent
             };
 
+            int aboutTextW = Math.Max(220, cardW - 96);
             Label lblProd = new Label
             {
                 Text = "Phoenix Vision v" + PhoenixConfig.AppVersionString + "  —  Build " + PhoenixConfig.AppBuildDate,
                 ForeColor = AppBrand.TextPrimary,
-                Font = new Font("Segoe UI", 9.8f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.6f, FontStyle.Bold),
                 Location = new Point(82, 32),
-                AutoSize = true
+                Size = new Size(aboutTextW, 20),
+                AutoEllipsis = true
             };
 
             Label lblCredits = new Label
             {
                 Text = "Conception, architecture logicielle & edition : " + AppBrand.Publisher + "  (© 2026)",
                 ForeColor = AppBrand.Crimson,
-                Font = new Font("Segoe UI", 8.6f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 Location = new Point(82, 54),
-                AutoSize = true
+                Size = new Size(aboutTextW, 20),
+                AutoEllipsis = true
             };
 
             _lblVersionStatus = new Label
@@ -5008,13 +5980,13 @@ namespace PhoenixVision
                 ForeColor = AppBrand.TextSecondary,
                 Font = new Font("Segoe UI", 8.1f),
                 Location = new Point(82, 76),
-                Size = new Size(526, 34)
+                Size = new Size(aboutTextW, 34)
             };
 
             PhoenixButton btnVerify = new PhoenixButton
             {
                 Text = "Verifier la version",
-                Location = new Point(82, 114),
+                Location = new Point(82, 116),
                 Size = new Size(148, 30),
                 IsPrimary = true
             };
@@ -5024,7 +5996,7 @@ namespace PhoenixVision
             PhoenixButton btnOpenCache = new PhoenixButton
             {
                 Text = "Dossier cache",
-                Location = new Point(240, 114),
+                Location = new Point(240, 116),
                 Size = new Size(124, 30),
                 IsPrimary = false
             };
@@ -5075,23 +6047,25 @@ namespace PhoenixVision
             ShowToast("Verification terminee : Phoenix Vision v" + PhoenixConfig.AppVersionString + " est 100% autonome.", AppBrand.GreenOk);
         }
 
-        private void AddPageHeader(Panel page, string title, string subtitle)
+        private void AddPageHeader(Panel page, string title, string subtitle, int padX, int cardW)
         {
             Label l1 = new Label
             {
                 Text = title,
                 ForeColor = AppBrand.TextPrimary,
                 Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
-                Location = new Point(22, 12),
-                AutoSize = true
+                Location = new Point(padX, 12),
+                Size = new Size(cardW, 28),
+                AutoEllipsis = true
             };
             Label l2 = new Label
             {
                 Text = subtitle,
                 ForeColor = AppBrand.TextMuted,
                 Font = new Font("Segoe UI", 8.7f),
-                Location = new Point(24, 41),
-                AutoSize = true
+                Location = new Point(padX + 2, 41),
+                Size = new Size(cardW, 20),
+                AutoEllipsis = true
             };
             page.Controls.Add(l1);
             page.Controls.Add(l2);
@@ -5104,9 +6078,9 @@ namespace PhoenixVision
             {
                 Text = initialVal,
                 ForeColor = AppBrand.TextPrimary,
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-                Location = new Point(14, 38),
-                Size = new Size(w - 28, 42)
+                Font = new Font("Segoe UI", 10.2f, FontStyle.Bold),
+                Location = new Point(14, 36),
+                Size = new Size(Math.Max(80, w - 28), 44)
             };
             card.Controls.Add(val);
             parent.Controls.Add(card);
@@ -5141,7 +6115,8 @@ namespace PhoenixVision
                 ForeColor = AppBrand.Crimson,
                 Font = new Font("Segoe UI", 8f, FontStyle.Bold),
                 Location = new Point(14, 9),
-                AutoSize = true
+                Size = new Size(Math.Max(80, w - 28), 16),
+                AutoEllipsis = true
             };
             card.Controls.Add(lbl);
             return card;
@@ -5159,7 +6134,8 @@ namespace PhoenixVision
                 ForeColor = AppBrand.TextPrimary,
                 Font = new Font("Segoe UI", 8.8f),
                 Location = new Point(14, y + 3),
-                Size = new Size(card.Width - 86, 22),
+                Size = new Size(Math.Max(120, card.Width - 84), 22),
+                AutoEllipsis = true,
                 Cursor = Cursors.Hand
             };
             lbl.Click += (s, e) => { toggle.Checked = !toggle.Checked; };
@@ -5170,18 +6146,24 @@ namespace PhoenixVision
 
         private PhoenixDropdown AddDropdownRow(Panel card, string labelText, int y, int x, int totalW, string[] items)
         {
+            Font lblFont = new Font("Segoe UI", 8.4f);
+            int measuredW = TextRenderer.MeasureText(labelText, lblFont).Width + 4;
+            int maxLabelW = Math.Max(46, totalW - 76);
+            int labelSpace = Math.Min(Math.Max(measuredW, 54), Math.Min(122, maxLabelW));
+
             Label lbl = new Label
             {
                 Text = labelText,
                 ForeColor = AppBrand.TextSecondary,
-                Font = new Font("Segoe UI", 8.4f),
+                Font = lblFont,
                 Location = new Point(x, y + 5),
-                AutoSize = true
+                Size = new Size(labelSpace, 20),
+                AutoEllipsis = true
             };
             card.Controls.Add(lbl);
 
-            int ddX = x + Math.Min(108, totalW / 2);
-            int ddW = Math.Max(72, (x + totalW) - ddX);
+            int ddX = x + labelSpace + 2;
+            int ddW = Math.Max(70, (x + totalW) - ddX);
             PhoenixDropdown dd = new PhoenixDropdown
             {
                 Location = new Point(ddX, y),
@@ -5219,7 +6201,7 @@ namespace PhoenixVision
             if (e.Button == MouseButtons.Left)
             {
                 ReleaseCapture();
-                SendMessage(this.Handle, 0xA1, 0x2, 0);
+                SendMessage(this.Handle, WM_NCLBUTTONDOWN, 0x2, 0);
             }
         }
 

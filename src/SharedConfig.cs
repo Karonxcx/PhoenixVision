@@ -960,8 +960,8 @@ namespace PhoenixVision
 
     public class PhoenixConfig
     {
-        public const string AppVersionString = "6.6.0.0";
-        public const string AppBuildDate = "29/12/2026";
+        public const string AppVersionString = "7.2.0.0";
+        public const string AppBuildDate = "30/12/2026";
         public const string ThumbClsid = "{C66A9E12-4F8B-4D3A-9E71-5B2C8D4A6600}";
         public const string ThumbInterfaceGuid = "{E357FCCD-A995-4576-B01F-234630154E96}";
 
@@ -999,6 +999,7 @@ namespace PhoenixVision
         public int CanvasBgMode;
         public int WindowWidth;
         public int WindowHeight;
+        public bool WindowSizeCustom;
 
         // Moteur & Performances
         public bool EnableCache;
@@ -1037,8 +1038,9 @@ namespace PhoenixVision
             OcrLanguage = "auto";
             TranslateTarget = "fr";
             CanvasBgMode = 0;
-            WindowWidth = 1080;
-            WindowHeight = 730;
+            WindowWidth = 0;
+            WindowHeight = 0;
+            WindowSizeCustom = false;
 
             EnableCache = true;
             CacheMaxMB = 80;
@@ -1148,11 +1150,17 @@ namespace PhoenixVision
 
         public static PhoenixConfig Load()
         {
+            return LoadFromPath(ConfigPath);
+        }
+
+        public static PhoenixConfig LoadFromPath(string path)
+        {
             PhoenixConfig cfg = new PhoenixConfig();
+            bool hasCustomFlag = false;
             try
             {
-                if (!File.Exists(ConfigPath)) return cfg;
-                using (FileStream fs = new FileStream(ConfigPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return cfg;
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 using (StreamReader sr = new StreamReader(fs))
                 {
                     string line;
@@ -1191,8 +1199,9 @@ namespace PhoenixVision
                         else if (key == "TranslateTarget" && val.Length > 0) cfg.TranslateTarget = val.ToLower();
                         else if (key == "EnableCache") cfg.EnableCache = (val == "1");
                         else if (key == "CanvasBgMode" && int.TryParse(val, out n)) cfg.CanvasBgMode = Clamp(n, 0, 3);
-                        else if (key == "WindowWidth" && int.TryParse(val, out n)) cfg.WindowWidth = Clamp(n, 640, 2400);
-                        else if (key == "WindowHeight" && int.TryParse(val, out n)) cfg.WindowHeight = Clamp(n, 460, 1600);
+                        else if (key == "WindowSizeCustom") { cfg.WindowSizeCustom = (val == "1"); hasCustomFlag = true; }
+                        else if (key == "WindowWidth" && int.TryParse(val, out n)) cfg.WindowWidth = (n <= 0) ? 0 : Clamp(n, 420, 2400);
+                        else if (key == "WindowHeight" && int.TryParse(val, out n)) cfg.WindowHeight = (n <= 0) ? 0 : Clamp(n, 320, 1600);
                         else if (key == "CacheMaxMB" && int.TryParse(val, out n)) cfg.CacheMaxMB = Clamp(n, 20, 1000);
                         else if (key == "PreviewBoxPx" && int.TryParse(val, out n)) cfg.PreviewBoxPx = Clamp(n, 1024, 2400);
                         else if (key == "JpegQuality" && int.TryParse(val, out n)) cfg.JpegQuality = Clamp(n, 65, 95);
@@ -1200,6 +1209,27 @@ namespace PhoenixVision
                         else if (key == "MaxThumbFileMB" && int.TryParse(val, out n)) cfg.MaxThumbFileMB = Clamp(n, 50, 4096);
                         else if (key == "MaxConcurrentThumbs" && int.TryParse(val, out n)) cfg.MaxConcurrentThumbs = Clamp(n, 1, 6);
                     }
+                }
+
+                // Migration douce des anciens fichiers settings.ini (1080x730 etait l'ancienne taille fixe)
+                if (!hasCustomFlag)
+                {
+                    bool wasLegacyDefault = (cfg.WindowWidth == 1080 && cfg.WindowHeight == 730) || cfg.WindowWidth <= 0 || cfg.WindowHeight <= 0;
+                    if (wasLegacyDefault)
+                    {
+                        cfg.WindowWidth = 0;
+                        cfg.WindowHeight = 0;
+                        cfg.WindowSizeCustom = false;
+                    }
+                    else
+                    {
+                        cfg.WindowSizeCustom = true;
+                    }
+                }
+                else if (!cfg.WindowSizeCustom)
+                {
+                    cfg.WindowWidth = 0;
+                    cfg.WindowHeight = 0;
                 }
             }
             catch { }
@@ -1248,6 +1278,7 @@ namespace PhoenixVision
                     sw.WriteLine("OcrLanguage=" + (string.IsNullOrEmpty(OcrLanguage) ? "auto" : OcrLanguage));
                     sw.WriteLine("TranslateTarget=" + (string.IsNullOrEmpty(TranslateTarget) ? "fr" : TranslateTarget));
                     sw.WriteLine("CanvasBgMode=" + CanvasBgMode.ToString());
+                    sw.WriteLine("WindowSizeCustom=" + (WindowSizeCustom ? "1" : "0"));
                     sw.WriteLine("WindowWidth=" + WindowWidth.ToString());
                     sw.WriteLine("WindowHeight=" + WindowHeight.ToString());
                     sw.WriteLine("EnableCache=" + (EnableCache ? "1" : "0"));

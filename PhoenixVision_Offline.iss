@@ -1,5 +1,5 @@
 ﻿#define MyAppName "Phoenix Vision"
-#define MyAppVersion "7.1"
+#define MyAppVersion "7.2"
 #define MyAppExeName "PhoenixVision.exe"
 #if FileExists("..\..\downloads\NDP48-x86-x64-AllOS-ENU.exe")
 #define IncludeDotNetOffline 1
@@ -20,7 +20,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.17763
-OutputBaseFilename=Setup_PhoenixVision_v7.1_HorsLigne
+OutputBaseFilename=Setup_PhoenixVision_v7.2_HorsLigne
 SetupIconFile=assets\phoenix_eye.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 WizardImageFile=assets\wizard_banner.bmp

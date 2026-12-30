@@ -18,7 +18,7 @@ namespace PhoenixVision
         private const string Classes = @"Software\Classes\";
         private const string Handler = @"\ShellEx\{E357FCCD-A995-4576-B01F-234630154E96}";
         public const string Clsid = "{C66A9E12-4F8B-4D3A-9E71-5B2C8D4A6600}";
-        private const string Version = "7.1.0.0";
+        private const string Version = "7.2.0.0";
         private static readonly string[] SupportedExtensions = new string[]
         {
             ".pdf", ".ai", ".eps", ".svg", ".psd", ".psb", ".dn", ".docx", ".docm"

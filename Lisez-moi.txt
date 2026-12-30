@@ -1,4 +1,4 @@
-﻿Phoenix Vision 7.1 — installation hors ligne
+﻿Phoenix Vision 7.2 — installation hors ligne
 
 L’installateur contient Phoenix Vision, Ghostscript 10.08.1 et
 ImageMagick 7.1.2-39 (Windows x64). Les moteurs sont installés dans
@@ -19,6 +19,9 @@ Les sources de Ghostscript sont incluses dans cet installateur. Cochez leur opti
 ImageMagick est distribué sous sa licence propre, incluse dans licenses.
 Pour redistribuer Phoenix Vision, vérifiez les obligations de licence
 applicables à votre projet et aux composants inclus.
+
+Version 7.2 — Fenêtres adaptatives aux écrans
+La visionneuse et le panneau de paramètres s’adaptent automatiquement à la taille et à la mise à l’échelle (DPI) de l’écran actif, sans occuper tout l’écran sur les petits écrans ni déborder en multi-écrans. La barre d’en-tête, la barre d’informations et les pages de paramètres s’ajustent dynamiquement aux fenêtres compactes (avec défilement automatique des options si nécessaire) et une commande « Taille fenêtre adaptée à l’écran » est disponible dans le menu.
 
 Version 7.1
 Espace affiche désormais tous les fichiers sélectionnés. Les images et

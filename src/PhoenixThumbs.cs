@@ -16,8 +16,8 @@ using ComStream = System.Runtime.InteropServices.ComTypes.IStream;
 [assembly: AssemblyCompany("AMRANI Hani")]
 [assembly: AssemblyProduct("Phoenix Vision")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 AMRANI Hani")]
-[assembly: AssemblyVersion("7.1.0.0")]
-[assembly: AssemblyFileVersion("7.1.0.0")]
+[assembly: AssemblyVersion("7.2.0.0")]
+[assembly: AssemblyFileVersion("7.2.0.0")]
 
 namespace PhoenixVision
 {
