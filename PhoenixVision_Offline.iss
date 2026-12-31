@@ -65,7 +65,7 @@ Source: "engines\gs\*"; DestDir: "{app}\engines\gs"; Flags: ignoreversion recurs
 Source: "engines\magick\*"; DestDir: "{app}\engines\magick"; Excludes: "compare.exe,composite.exe,conjure.exe,identify.exe,mogrify.exe,montage.exe,stream.exe,ChangeLog.md"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "licenses\*"; DestDir: "{app}\licenses"; Excludes: "ghostscript-10.08.1.tar.xz"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
 Source: "licenses\ghostscript-10.08.1.tar.xz"; DestDir: "{app}\licenses"; Flags: ignoreversion; Tasks: sources
-Source: "Lisez-moi.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "INSTALLATION.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
