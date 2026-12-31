@@ -31,3 +31,12 @@ Download the latest Windows installer from [GitHub Releases](https://github.com/
 ## Developer
 
 **Karonxcx** — [GitHub profile](https://github.com/Karonxcx).
+
+
+## Languages
+
+Phoenix Vision retains its multilingual text-processing capabilities, including Arabic and right-to-left OCR. Project documentation, repository presentation and release notes are maintained in English.
+
+## Licensing
+
+The original Phoenix Vision source is released under the [MIT License](LICENSE). Third-party engine licenses and attribution notices are provided in the [licenses directory](licenses/README.md). The MIT License does not replace or override those third-party terms.
