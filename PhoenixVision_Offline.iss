@@ -69,8 +69,8 @@ Source: "INSTALLATION.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\Vérifier les vignettes"; Filename: "{app}\{#MyAppExeName}"; Parameters: "/check-thumbs"
-Name: "{group}\Désinstaller {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{group}\Verify thumbnails"; Filename: "{app}\{#MyAppExeName}"; Parameters: "/check-thumbs"
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
