@@ -1,0 +1,53 @@
+Phoenix Vision 7.2 — Offline Installation
+
+This installer includes Phoenix Vision, Ghostscript 10.08.1 and
+ImageMagick 7.1.2-39 (Windows x64). The engines are installed in the
+Phoenix Vision engines folder. No separate engine installation or
+download is required.
+
+Requirements:
+- Windows 10 version 1809 or later, or Windows 11 (native x64).
+- .NET Framework 4.8 or later. If required, the included offline
+  .NET installer can install this component.
+
+Explorer thumbnail registration requires administrator privileges.
+Windows may refresh thumbnails progressively. The Start menu includes
+a command to verify thumbnail integration.
+
+Third-party licenses and notices are located in the licenses folder.
+Ghostscript is distributed under the AGPL or a commercial license.
+Ghostscript source code is included in this installer. Select its task
+to extract the source archive into the licenses folder.
+ImageMagick is distributed under its own license, included in licenses.
+Before redistributing Phoenix Vision, review the license obligations
+that apply to your project and to every bundled third-party component.
+
+Version 7.2 — Adaptive windows
+The viewer and settings panel adapt automatically to the active
+display size and DPI scaling. They avoid filling the screen on small
+displays and prevent clipping across multiple monitors. The header,
+information bar and settings pages adapt to compact windows, with
+scrolling when required. The View menu includes a "Fit window to
+screen" command.
+
+Version 7.1 — Workspace and previews
+The workspace displays all selected files. Supported images and
+documents are rendered visually. ZIP and TAR archives and text files
+are previewed locally. Other files display a details card containing
+format, size, dates and path. Windows may provide thumbnails and
+media properties when a suitable handler is available.
+The preview context menu provides file information.
+Text previews are limited to the first 64 KB; ZIP/TAR previews are
+limited to 5,000 entries. Some proprietary formats require their
+associated applications.
+
+Version 7.1 — Lightweight previews
+Images are initially displayed at a suitable resolution and refined
+while zooming, up to 3,200 pixels. Image preloading is memory-limited.
+The engines remain available offline. Unused ImageMagick command-line
+tools are excluded. Ghostscript source can be extracted by selecting
+its installer task.
+Zoom, Live Text selection and translation are available for files
+containing text or visual content (images, PDF, AI, PSD, Office
+documents and text files). These features are disabled for folders,
+archives and file-information cards.
