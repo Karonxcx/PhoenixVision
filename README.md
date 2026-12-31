@@ -16,7 +16,7 @@ Phoenix Vision is a Windows desktop file viewer with Explorer integration, thumb
 - Inno Setup 7 is recommended for building the offline installer.
 
 ## Build
-The release workflow compiles `PhoenixVision.exe` and `PhoenixThumbs.dll`, runs the adaptive-layout tests, prepares the offline engines and creates the Windows installer. The CI workflow validates compilation, tests and required installer assets on pushes and pull requests.
+The local build process compiles `PhoenixVision.exe` and `PhoenixThumbs.dll`, prepares the offline engines and creates the Windows installer. Run the adaptive-layout tests and verify all bundled engine files before packaging. The offline .NET Framework installer is optional; when present, the installer can include it for fully offline setup.
 
 ## Repository layout
 - `src/`: application, preview engines, OCR and thumbnail integration.
