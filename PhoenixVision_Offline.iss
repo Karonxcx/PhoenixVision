@@ -20,7 +20,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.17763
-OutputBaseFilename=Setup_PhoenixVision_v7.2_HorsLigne
+OutputBaseFilename=PhoenixVision_Setup_v7.2_Offline
 SetupIconFile=assets\phoenix_eye.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 WizardImageFile=assets\wizard_banner.bmp
@@ -33,15 +33,15 @@ RestartApplications=no
 AppMutex=Global\PhoenixVision_SingleInstance_v6
 
 [Languages]
-Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "startup"; Description: "Lancer Phoenix Vision au démarrage de Windows"; GroupDescription: "Options :"
-Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"; GroupDescription: "Options :"
-Name: "sources"; Description: "Installer aussi les sources de Ghostscript"; GroupDescription: "Options :"; Flags: unchecked
+Name: "startup"; Description: "Start Phoenix Vision when Windows starts"; GroupDescription: "Options:"
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Options:"
+Name: "sources"; Description: "Also install Ghostscript source code"; GroupDescription: "Options:"; Flags: unchecked
 
 [InstallDelete]
-; Anciens outils en ligne de commande inutilisés par Phoenix Vision.
+; Legacy command-line tools not used by Phoenix Vision.
 Type: files; Name: "{app}\engines\magick\compare.exe"
 Type: files; Name: "{app}\engines\magick\composite.exe"
 Type: files; Name: "{app}\engines\magick\conjure.exe"
@@ -53,15 +53,15 @@ Type: files; Name: "{app}\engines\magick\ChangeLog.md"
 
 [Files]
 #if IncludeDotNetOffline
-; Le composant .NET est extrait uniquement si nécessaire.
+; The .NET component is extracted only when required.
 Source: "..\..\downloads\NDP48-x86-x64-AllOS-ENU.exe"; Flags: dontcopy solidbreak
 #endif
 Source: "bin\PhoenixVision.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\PhoenixThumbs.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
-; L'absence d'un moteur doit arrêter la compilation.
-; Les fichiers du moteur Ghostscript sont inclus ci-dessous.
+; Missing engine files must stop the build.
+; Ghostscript engine files are bundled below.
 Source: "engines\gs\*"; DestDir: "{app}\engines\gs"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Les fichiers du moteur ImageMagick sont inclus ci-dessous.
+; ImageMagick engine files are bundled below.
 Source: "engines\magick\*"; DestDir: "{app}\engines\magick"; Excludes: "compare.exe,composite.exe,conjure.exe,identify.exe,mogrify.exe,montage.exe,stream.exe,ChangeLog.md"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "licenses\*"; DestDir: "{app}\licenses"; Excludes: "ghostscript-10.08.1.tar.xz"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
 Source: "licenses\ghostscript-10.08.1.tar.xz"; DestDir: "{app}\licenses"; Flags: ignoreversion; Tasks: sources
@@ -76,12 +76,12 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Registry]
 Root: HKLM; Subkey: "SOFTWARE\PhoenixVision"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PhoenixVision"; Flags: deletevalue
-; Le démarrage utilisateur est configuré avec les droits de l'utilisateur initial.
+; Startup is configured with the original user privileges.
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "/startup-enable"; Flags: runasoriginaluser runhidden waituntilterminated; Tasks: startup
 Filename: "{app}\{#MyAppExeName}"; Parameters: "/startup-disable"; Flags: runasoriginaluser runhidden waituntilterminated; Tasks: not startup
-Filename: "{app}\{#MyAppExeName}"; Description: "Lancer {#MyAppName} maintenant"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName} now"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "/startup-disable"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemovePhoenixStartup"
@@ -110,22 +110,22 @@ begin
     if not Exec(ExpandConstant('{tmp}\NDP48-x86-x64-AllOS-ENU.exe'),
       '/passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, ResultCode) then
     begin
-      Result := 'Impossible de lancer l''installation de .NET Framework 4.8.';
+      Result := 'Unable to start the .NET Framework 4.8 installer.';
       Exit;
     end;
     if ResultCode = 3010 then
     begin
       NeedsRestart := True;
-      Result := 'Redémarrez Windows, puis relancez cet installateur.';
+      Result := 'Restart Windows, then run this installer again.';
       Exit;
     end;
     if (ResultCode <> 0) or not FrameworkAvailable then
-      Result := 'L''installation de .NET Framework 4.8 a échoué. Code : ' + IntToStr(ResultCode);
+      Result := 'The .NET Framework 4.8 installation failed. Exit code: ' + IntToStr(ResultCode);
   except
-    Result := 'Impossible de préparer .NET Framework 4.8 : ' + GetExceptionMessage;
+    Result := 'Unable to prepare .NET Framework 4.8: ' + GetExceptionMessage;
   end;
 #else
-  Result := 'Microsoft .NET Framework 4.8 ou ultérieur est requis pour installer Phoenix Vision.';
+  Result := 'Microsoft .NET Framework 4.8 or later is required to install Phoenix Vision.';
 #endif
 end;
 
@@ -137,8 +137,8 @@ begin
   begin
     if not Exec(ExpandConstant('{app}\{#MyAppExeName}'), '/repair-thumbs /silent',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-      MsgBox('Les vignettes de l''Explorateur n''ont pas pu être activées. Utilisez la commande de vérification dans le menu Démarrer.', mbInformation, MB_OK)
+      MsgBox('Explorer thumbnails could not be enabled. Use the verification command in the Start menu.', mbInformation, MB_OK)
     else if ResultCode <> 0 then
-      MsgBox('L''activation des vignettes a échoué. Utilisez la commande de vérification dans le menu Démarrer.', mbInformation, MB_OK);
+      MsgBox('Thumbnail registration failed. Use the verification command in the Start menu.', mbInformation, MB_OK);
   end;
 end;
