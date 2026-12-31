@@ -26,3 +26,8 @@ The release workflow compiles `PhoenixVision.exe` and `PhoenixThumbs.dll`, runs 
 - `Compiler.ps1`, `PhoenixVision_Offline.iss`: local build and installer scripts.
 
 Download the latest Windows installer from [GitHub Releases](https://github.com/Karonxcx/PhoenixVision/releases/latest).
+
+
+## Developer
+
+**Karonxcx** — [GitHub profile](https://github.com/Karonxcx).
