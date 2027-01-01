@@ -58,3 +58,7 @@ Phoenix Vision retains its multilingual text-processing capabilities, including 
 ## Licensing
 
 The original Phoenix Vision source is released under the [MIT License](LICENSE). Third-party engine licenses and attribution notices are provided in the [licenses directory](licenses/README.md). The MIT License does not replace or override those third-party terms.
+
+## Contributing and project guide
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for reporting issues and submitting changes, and the [project guide](docs/PROJECT_GUIDE.md) for usage and development notes.

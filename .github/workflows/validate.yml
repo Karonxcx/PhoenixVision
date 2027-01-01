@@ -1,0 +1,20 @@
+name: Build Phoenix Vision
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile desktop application
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $root = $env:GITHUB_WORKSPACE
+          $sources = @('SharedConfig.cs','NativeWindowsOcrEngine.cs','ThumbnailRegistration.cs','ThumbnailShellCheck.cs','UniversalFilePreview.cs','NativePdfEngine.cs','WindowsRasterDecoder.cs','QuickViewDocuments.cs','PhoenixVision.cs') | ForEach-Object { Join-Path "$root\src" $_ }
+          $compilerArgs = @('/nologo','/optimize+','/platform:x64','/target:winexe',"/out:$env:RUNNER_TEMP\PhoenixVision.exe","/win32icon:$root\assets\phoenix_eye.ico","/resource:$root\assets\phoenix_eye.png,PhoenixEye.png",'/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:Microsoft.CSharp.dll','/r:System.Core.dll','/r:System.IO.Compression.dll','/r:System.Xml.dll')
+          & $csc @compilerArgs @sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
