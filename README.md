@@ -4,9 +4,9 @@
 
 <h1 align="center">Phoenix Vision 7.2</h1>
 
-<p align="center"><strong>Visionneuse de fichiers pour Windows</strong></p>
+<p align="center"><strong>Windows file viewer</strong></p>
 
-<p align="center"><code>Windows 10 / 11</code> &nbsp;·&nbsp; <code>MIT</code> &nbsp;·&nbsp; <a href="https://github.com/Karonxcx/PhoenixVision/releases">Releases</a></p>
+<p align="center"><code>Windows</code> &nbsp;·&nbsp; <code>MIT</code> &nbsp;·&nbsp; <a href="https://github.com/Karonxcx/PhoenixVision/releases">Releases</a></p>
 
 ---
 
