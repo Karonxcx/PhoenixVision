@@ -10,6 +10,14 @@
 
 ---
 
+## Interface preview
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" alt="Phoenix Vision settings dashboard in the dark theme" width="850" />
+</p>
+
+*Rendered preview of the settings dashboard.*
+
 Phoenix Vision is a Windows desktop file viewer with Explorer integration, thumbnail handlers, native Windows OCR (including Arabic and right-to-left text), and translation support.
 
 ## Features
