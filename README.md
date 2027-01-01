@@ -1,4 +1,14 @@
-# Phoenix Vision 7.2
+<p align="center">
+  <img src="assets/phoenix_eye.png" alt="Phoenix Vision 7.2" width="220" />
+</p>
+
+<h1 align="center">Phoenix Vision 7.2</h1>
+
+<p align="center"><strong>Visionneuse de fichiers pour Windows</strong></p>
+
+<p align="center"><code>Windows 10 / 11</code> &nbsp;·&nbsp; <code>MIT</code> &nbsp;·&nbsp; <a href="https://github.com/Karonxcx/PhoenixVision/releases">Releases</a></p>
+
+---
 
 Phoenix Vision is a Windows desktop file viewer with Explorer integration, thumbnail handlers, native Windows OCR (including Arabic and right-to-left text), and translation support.
 
